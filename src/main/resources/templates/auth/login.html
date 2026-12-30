@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Sign in | HealthTrack</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet"
+          href="/css/healthtrack-ui.css"
+          data-th-href="@{/css/healthtrack-ui.css}">
+</head>
+<body class="healthtrack-ui auth-ui">
+<header class="healthtrack-global-header">
+    <div class="healthtrack-global-inner">
+        <a class="healthtrack-global-brand"
+           href="/dashboard"
+           data-th-href="@{/dashboard}">
+            <span class="healthtrack-global-mark">
+                <img src="/images/heart-pulse.svg"
+                     data-th-src="@{/images/heart-pulse.svg}"
+                     alt="">
+            </span>
+            <span>
+                <span class="healthtrack-global-name">HealthTrack</span>
+                <span class="healthtrack-global-tagline">Your health, clearly</span>
+            </span>
+        </a>
+        <span class="healthtrack-global-section">Welcome back</span>
+    </div>
+</header>
+<div class="healthtrack-page-shell">
+
+<div class="auth-heading">
+    <span class="auth-eyebrow">Your health, clearly</span>
+    <h1>Welcome back</h1>
+    <p>Sign in to manage your health records, messages and care connections.</p>
+</div>
+
+<p th:if="${param.registered}">
+    Your account is ready. Sign in to continue.
+</p>
+
+<p th:if="${param.error}">
+    We couldn’t sign you in with those details. Check your email and password and try again.
+</p>
+
+<p th:if="${param.logout}">
+    You have been signed out safely.
+</p>
+
+<form th:action="@{/login}" method="post">
+
+    <div>
+        <label for="username">Email address</label>
+        <input
+                type="email"
+                id="username"
+                name="username"
+                required>
+    </div>
+
+    <div>
+        <label for="password">Password</label>
+        <input
+                type="password"
+                id="password"
+                name="password"
+                required>
+    </div>
+
+    <button type="submit">Sign in</button>
+
+</form>
+
+<p>
+    New to HealthTrack?
+    <a th:href="@{/register}">Create an account</a>
+</p>
+
+</div>
+</body>
+</html>

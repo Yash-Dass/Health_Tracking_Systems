@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Health Records</title>
+
+    <link rel="stylesheet"
+          href="/css/app.css"
+          data-th-href="@{/css/app.css}">
+    <link rel="stylesheet"
+          href="/css/healthtrack-ui.css"
+          data-th-href="@{/css/healthtrack-ui.css}">
+</head>
+<body class="healthtrack-ui records-ui healthtrack-app-layout">
+<div data-th-replace="~{fragments/navigation :: navigation('health-records', 'Health records')}"></div>
+<div class="healthtrack-page-shell">
+
+<section class="records-hero">
+    <div class="records-hero-copy">
+        <h1>Health records</h1>
+        <p>
+            Keep your measurements organized in one secure place. Add new
+            readings, review past results and update patient-entered records.
+        </p>
+        <a class="ht-primary-action"
+           th:href="@{/patient/health-records/new}">
+            Add health record
+        </a>
+    </div>
+    <div class="records-hero-image" aria-hidden="true">
+        <img src="/images/health-records-healthcare.jpg"
+             th:src="@{/images/health-records-healthcare.jpg}"
+             alt="">
+    </div>
+</section>
+
+<p class="record-alert" th:if="${param.created}">
+    Health record created successfully.
+</p>
+
+<p class="record-alert" th:if="${param.updated}">
+    Health record updated successfully.
+</p>
+
+<p class="record-alert" th:if="${param.deleted}">
+    Health record deleted successfully.
+</p>
+
+<section class="records-filter-card card">
+<h2>Filter records</h2>
+<p>Narrow the list by measurement type or observation date.</p>
+
+<form class="records-filter-form"
+      th:action="@{/patient/health-records}"
+      method="get">
+
+    <div>
+        <label for="metricType">Health metric</label>
+
+        <select id="metricType" name="metricType">
+
+            <option value="">All Metrics</option>
+
+            <option th:each="option : ${filterOptions}"
+                    th:value="${option}"
+                    th:text="${option.displayName}"
+                    th:selected="${option == selectedMetricType}">
+                Metric
+            </option>
+
+        </select>
+    </div>
+
+    <div>
+        <label for="startDate">Start date</label>
+
+        <input type="date"
+               id="startDate"
+               name="startDate"
+               th:value="${selectedStartDate}">
+    </div>
+
+    <div>
+        <label for="endDate">End date</label>
+
+        <input type="date"
+               id="endDate"
+               name="endDate"
+               th:value="${selectedEndDate}">
+    </div>
+
+    <div class="filter-actions">
+        <button type="submit">Apply filters</button>
+        <a class="button button-secondary"
+           th:href="@{/patient/health-records}">
+            Clear filters
+        </a>
+    </div>
+
+</form>
+
+<p th:if="${filterError}"
+   th:text="${filterError}">
+    Filter error
+</p>
+</section>
+
+<div class="empty-state" th:if="${#lists.isEmpty(records)}">
+    <h2>No records found</h2>
+    <p>Add your first measurement or adjust the selected filters.</p>
+</div>
+
+<table th:unless="${#lists.isEmpty(records)}">
+
+    <thead>
+    <tr>
+        <th>Date / Time</th>
+        <th>Metric</th>
+        <th>Value</th>
+        <th>Source</th>
+        <th>Actions</th>
+    </tr>
+    </thead>
+
+    <tbody>
+
+    <tr th:each="record : ${records}">
+
+        <td th:text="${record.observedAt}">
+            2026-10-10T09:30
+        </td>
+
+        <td th:text="${record.metricName}">
+            Heart Rate
+        </td>
+
+        <td th:text="${record.displayValue}">
+            72 bpm
+        </td>
+
+        <td th:text="${record.source.displayName}">
+            Patient Reported
+        </td>
+
+        <td>
+
+            <div class="action-buttons"
+                 th:if="${!record.bloodPressure}">
+
+                <a th:href="@{/patient/health-records/{id}(id=${record.id})}">
+                    View
+                </a>
+
+                <a th:if="${record.editable}"
+                   th:href="@{/patient/health-records/{id}/edit(id=${record.id})}">
+                    Edit
+                </a>
+
+                <form th:if="${record.editable}"
+                      th:action="@{/patient/health-records/{id}/delete(id=${record.id})}"
+                      method="post">
+
+                    <button type="submit"
+                            onclick="return confirm('Are you sure you want to delete this health record?');">
+                        Delete
+                    </button>
+
+                </form>
+
+            </div>
+
+            <div class="action-buttons"
+                 th:if="${record.bloodPressure}">
+
+                <a th:href="@{/patient/health-records/blood-pressure/{id}(id=${record.id})}">
+                    View
+                </a>
+
+                <a th:if="${record.editable}"
+                   th:href="@{/patient/health-records/blood-pressure/{id}/edit(id=${record.id})}">
+                    Edit
+                </a>
+
+                <form th:if="${record.editable}"
+                      th:action="@{/patient/health-records/blood-pressure/{id}/delete(id=${record.id})}"
+                      method="post">
+
+                    <button type="submit"
+                            onclick="return confirm('Are you sure you want to delete this health record?');">
+                        Delete
+                    </button>
+
+                </form>
+
+            </div>
+
+        </td>
+
+    </tr>
+
+    </tbody>
+
+</table>
+
+<p>
+    <a class="button button-secondary" th:href="@{/dashboard}">
+        Back to dashboard
+    </a>
+</p>
+
+</div>
+</body>
+</html>
