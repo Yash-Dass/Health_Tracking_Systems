@@ -1,132 +1,100 @@
-<!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org">
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <meta charset="UTF-8">
-    <title>Register</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Create account | HealthTrack</title>
     <link rel="stylesheet" th:href="@{/css/app.css}">
-    <link rel="stylesheet"
-          href="/css/healthtrack-ui.css"
-          data-th-href="@{/css/healthtrack-ui.css}">
+    <link rel="stylesheet" th:href="@{/css/healthtrack-ui.css}">
+    <link rel="stylesheet" th:href="@{/css/registration.css}">
+    <script defer th:src="@{/js/registration.js}"></script>
 </head>
-<body class="healthtrack-ui auth-ui">
-<header class="healthtrack-global-header">
+<body class="healthtrack-ui auth-ui signup">
+<header class="healthtrack-global-header" th:fragment="brand">
     <div class="healthtrack-global-inner">
-        <a class="healthtrack-global-brand"
-           href="/dashboard"
-           data-th-href="@{/dashboard}">
-            <span class="healthtrack-global-mark">
-                <img src="/images/heart-pulse.svg"
-                     data-th-src="@{/images/heart-pulse.svg}"
-                     alt="">
-            </span>
+        <a class="healthtrack-global-brand" th:href="@{/login}">
+            <span class="healthtrack-global-mark"><img th:src="@{/images/heart-pulse.svg}" alt=""></span>
             <span>
                 <span class="healthtrack-global-name">HealthTrack</span>
                 <span class="healthtrack-global-tagline">Your health, clearly</span>
             </span>
         </a>
-        <span class="healthtrack-global-section">Secure access</span>
+        <a class="signup-signin" th:href="@{/login}">Sign in</a>
     </div>
 </header>
-<div class="healthtrack-page-shell">
-
-<h1>Create Account</h1>
-
-<form
-        th:action="@{/register}"
-        th:object="${registrationRequest}"
-        method="post"
-        enctype="multipart/form-data">
-
-    <div>
-        <label for="firstName">First Name</label>
-        <input
-                type="text"
-                id="firstName"
-                th:field="*{firstName}">
-        <p th:if="${#fields.hasErrors('firstName')}"
-           th:errors="*{firstName}"></p>
-    </div>
-
-    <div>
-        <label for="lastName">Last Name</label>
-        <input
-                type="text"
-                id="lastName"
-                th:field="*{lastName}">
-        <p th:if="${#fields.hasErrors('lastName')}"
-           th:errors="*{lastName}"></p>
-    </div>
-
-    <div>
-        <label for="email">Email</label>
-        <input
-                type="email"
-                id="email"
-                th:field="*{email}">
-        <p th:if="${#fields.hasErrors('email')}"
-           th:errors="*{email}"></p>
-    </div>
-
-    <div>
-        <label for="password">Password</label>
-        <input
-                type="password"
-                id="password"
-                th:field="*{password}">
-        <p th:if="${#fields.hasErrors('password')}"
-           th:errors="*{password}"></p>
-    </div>
-
-    <div>
-        <label for="confirmPassword">Confirm Password</label>
-        <input
-                type="password"
-                id="confirmPassword"
-                th:field="*{confirmPassword}">
-        <p th:if="${#fields.hasErrors('confirmPassword')}"
-           th:errors="*{confirmPassword}"></p>
-    </div>
-
-    <div>
-        <label for="role">Account Type</label>
-
-        <select id="role" th:field="*{role}">
-            <option value="">Select account type</option>
-
-            <option
-                    th:each="roleOption : ${registrationRoles}"
-                    th:value="${roleOption}"
-                    th:text="${roleOption.displayName}">
-            </option>
-
-        </select>
-
-        <p th:if="${#fields.hasErrors('role')}"
-           th:errors="*{role}"></p>
-    </div>
-
-    <div>
-        <label for="licenceFile">Healthcare Provider Licence</label>
-        <input type="file"
-               id="licenceFile"
-               name="licenceFile"
-               accept=".pdf,.jpg,.jpeg,.png">
-        <p class="muted">
-            Required only for Healthcare Provider accounts. Accepted files: PDF, JPG, JPEG or PNG.
-        </p>
-        <p th:if="${licenceError}"
-           th:text="${licenceError}"></p>
-    </div>
-
-    <button type="submit">Register</button>
-
-</form>
-
-<p>
-    Already have an account?
-    <a th:href="@{/login}">Login</a>
-</p>
-
-</div>
+<main class="healthtrack-page-shell">
+    <section class="signup-content">
+        <h1>Create account</h1>
+        <form th:action="@{/register}" th:object="${registrationRequest}" method="post"
+              enctype="multipart/form-data" novalidate id="signup-form">
+            <p class="field-error" role="alert" th:if="${problem}" th:text="${problem}"></p>
+            <p class="field-error" role="alert" th:if="${#fields.hasAnyErrors() or licenceError != null}">
+                Check the highlighted fields and re-enter your passwords.
+                <span id="licence-reminder" th:if="${providerSelected}">Choose the licence file again.</span>
+            </p>
+            <div>
+                <label for="role">Account type</label>
+                <select id="role" th:field="*{role}" required aria-controls="licence-group"
+                        aria-describedby="role-error" th:attr="aria-invalid=${#fields.hasErrors('role')}">
+                    <option value="">Select account type</option>
+                    <option th:each="option : ${registrationRoles}" th:value="${option}" th:text="${option.displayName}"></option>
+                </select>
+                <p id="role-error" class="field-error" th:if="${#fields.hasErrors('role')}"
+                   th:text="${badRole != null ? 'Select Patient or Healthcare Provider.' : #fields.errors('role')[0]}"></p>
+                <noscript><button class="text-action" type="submit" name="chooseRole" value="true">Update fields for account type</button></noscript>
+            </div>
+            <div id="licence-group" th:attr="hidden=${providerSelected ? null : 'hidden'}" hidden>
+                <label for="licenceFile">Healthcare provider licence</label>
+                <input type="file" id="licenceFile" name="licenceFile" accept=".pdf,.jpg,.jpeg,.png"
+                       th:required="${providerSelected}" th:disabled="${!providerSelected}"
+                       aria-describedby="licence-help licence-error" th:attr="aria-invalid=${licenceError != null}">
+                <p class="field-help" id="licence-help">PDF, JPG or PNG up to 10 MB. An administrator will review your licence.</p>
+                <p id="licence-error" class="field-error" th:if="${licenceError}" th:text="${licenceError}"></p>
+            </div>
+            <div class="signup-names">
+                <div>
+                    <label for="firstName">First name</label>
+                    <input type="text" id="firstName" autocomplete="given-name" th:field="*{firstName}" required
+                           aria-describedby="first-error" th:attr="aria-invalid=${#fields.hasErrors('firstName')}">
+                    <p id="first-error" class="field-error" th:errors="*{firstName}"></p>
+                </div>
+                <div>
+                    <label for="lastName">Last name</label>
+                    <input type="text" id="lastName" autocomplete="family-name" th:field="*{lastName}" required
+                           aria-describedby="last-error" th:attr="aria-invalid=${#fields.hasErrors('lastName')}">
+                    <p id="last-error" class="field-error" th:errors="*{lastName}"></p>
+                </div>
+            </div>
+            <div>
+                <label for="email">Email address</label>
+                <input type="email" id="email" th:field="*{email}" autocomplete="email" required
+                       th:readonly="${!localMode}" aria-describedby="email-info email-error"
+                       th:attr="aria-invalid=${#fields.hasErrors('email')}">
+                <p id="email-info" th:class="${localMode ? 'field-help' : 'verified'}">
+                    <th:block th:if="${localMode}">Local testing only. Email verification is off.</th:block>
+                    <th:block th:unless="${localMode}">Email verified
+                        <button class="text-action" type="submit" form="reset-email">Use another email</button>
+                    </th:block>
+                </p>
+                <p id="email-error" class="field-error" th:errors="*{email}"></p>
+            </div>
+            <div>
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="new-password" required
+                       aria-describedby="password-help password-error" th:attr="aria-invalid=${#fields.hasErrors('password')}">
+                <p id="password-help" class="field-help">Use at least 15 characters and up to 72 UTF-8 bytes. Try a phrase with several words.</p>
+                <p id="password-error" class="field-error" th:errors="*{password}"></p>
+            </div>
+            <div>
+                <label for="confirmPassword">Confirm password</label>
+                <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password" required
+                       aria-describedby="confirmation-error" th:attr="aria-invalid=${#fields.hasErrors('confirmPassword')}">
+                <p id="confirmation-error" class="field-error" th:errors="*{confirmPassword}"></p>
+            </div>
+            <button type="submit" class="signup-primary">Create account</button>
+        </form>
+        <form th:unless="${localMode}" id="reset-email" th:action="@{/register/reset}" method="post" hidden></form>
+    </section>
+</main>
 </body>
 </html>

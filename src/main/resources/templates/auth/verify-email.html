@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Verify email | HealthTrack</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet" th:href="@{/css/healthtrack-ui.css}">
+    <link rel="stylesheet" th:href="@{/css/registration.css}">
+</head>
+<body class="healthtrack-ui auth-ui signup">
+<header th:replace="~{auth/register :: brand}"></header>
+<main class="healthtrack-page-shell">
+    <section class="signup-content">
+        <h1 th:text="${pending == null ? 'Create account' : 'Check your email'}"></h1>
+        <p role="alert" class="field-error" th:if="${problem}" th:text="${problem}"></p>
+        <p th:unless="${ready}">Email verification is currently unavailable. Please try again later or contact the administrator.</p>
+        <form th:if="${ready and pending == null}" th:action="@{/register/email}" method="post" novalidate>
+            <div>
+                <label for="email">Email address</label>
+                <input id="email" name="email" type="email" autocomplete="email" required aria-describedby="help">
+                <p id="help" class="field-help">We'll email you a one-time code before you enter your account details.</p>
+            </div>
+            <button type="submit" class="signup-primary">Send verification code</button>
+        </form>
+        <th:block th:if="${ready and pending != null}">
+            <form th:action="@{/register/verify}" method="post" novalidate>
+                <p class="code-info">Enter the 8-digit code sent to <strong th:text="${pending}"></strong>.</p>
+                <div>
+                    <label for="code">Verification code</label>
+                    <input type="text" inputmode="numeric" id="code" name="code" autocomplete="one-time-code" required aria-describedby="help">
+                    <p id="help" class="field-help">Use this browser within 10 minutes. You have five attempts per code.</p>
+                </div>
+                <button type="submit" class="signup-primary">Verify email</button>
+            </form>
+            <div class="email-actions">
+                <form class="compact-form" th:action="@{/register/email}" method="post">
+                    <input type="hidden" name="email" th:value="${pending}">
+                    <button class="text-action" type="submit">Resend code</button>
+                </form>
+                <form class="compact-form" th:action="@{/register/reset}" method="post">
+                    <button class="text-action" type="submit">Use another email</button>
+                </form>
+            </div>
+        </th:block>
+    </section>
+</main>
+</body>
+</html>

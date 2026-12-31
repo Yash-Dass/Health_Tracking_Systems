@@ -36,3 +36,10 @@ build/
 .env
 *.env
 *.log
+/uploads/
+/.healthtrack-demo/
+*.mv.db
+*.trace.db
+*.sql.gz
+*.sql.bak
+*.dump

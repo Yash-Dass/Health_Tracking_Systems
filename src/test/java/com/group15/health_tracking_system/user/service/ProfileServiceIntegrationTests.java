@@ -130,8 +130,8 @@ class ProfileServiceIntegrationTests {
         request.setFirstName("Test");
         request.setLastName("Patient");
         request.setEmail("patient@example.com");
-        request.setPassword("password123");
-        request.setConfirmPassword("password123");
+        request.setPassword("frost maple dune bridge");
+        request.setConfirmPassword("frost maple dune bridge");
         request.setRole(Role.PATIENT);
 
         return userService.register(request);

@@ -1,0 +1,67 @@
+.signup [hidden] { display: none !important; }
+.signup .healthtrack-page-shell {
+    width: min(1180px, calc(100% - 32px));
+    margin-inline: auto;
+    padding-block: clamp(22px, 3.5vh, 40px);
+}
+.signup form > div { margin-bottom: 14px; }
+.signup .signup-content > form { margin: 14px 0 0 !important; }
+.signup .signup-content > form[hidden] { margin: 0 !important; }
+.signup .healthtrack-page-shell::after { grid-row: 1; }
+.signup-content { min-width: 0; align-self: center; overflow-wrap: anywhere; }
+.signup .signup-content h1 { font-size: clamp(32px, 4vw, 42px); margin: 0; letter-spacing: -.035em; }
+.signup .signup-signin { font-size: 14px; font-weight: 700; color: var(--ht-teal); }
+.signup .signup-names { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.signup .signup-names > div { min-width: 0; margin: 0; }
+.signup .field-help, .signup .field-error, .signup .verified {
+    color: var(--ht-secondary);
+    font-size: 13px;
+    margin: 6px 0 0;
+    line-height: 1.45;
+}
+.signup .field-error { color: var(--ht-danger); font-weight: 600; }
+.signup [aria-invalid="true"] { border-color: var(--ht-danger); }
+.signup .field-error[role="alert"] {
+    background: var(--ht-danger-bg);
+    border-radius: 9px;
+    padding: 12px 14px;
+    margin: 14px 0;
+}
+.signup .verified { color: var(--ht-success); }
+.signup input[readonly] { background: var(--ht-surface-soft); }
+.signup input[type="file"] { padding: 6px; }
+.signup input::file-selector-button {
+    background: var(--ht-teal-light);
+    color: var(--ht-teal-dark);
+    font: inherit;
+    font-weight: 600;
+    padding: 7px 10px;
+    border-radius: 5px;
+    border: 0;
+    margin-right: 12px;
+    cursor: pointer;
+}
+.signup button.signup-primary { width: 100%; min-height: 46px; font-size: 15px; }
+.signup button.text-action, .signup button.text-action:hover {
+    background: transparent;
+    color: var(--ht-teal);
+    box-shadow: none;
+    padding: 0;
+    border: 0;
+    min-height: 32px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.signup .verified, .signup .email-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.signup .email-actions .compact-form { padding: 0; background: transparent; border: none; margin: 0 !important; }
+.signup .code-info { margin: 0 0 20px; color: var(--ht-text); }
+.signup #code { letter-spacing: .28em; font-size: 20px; font-variant-numeric: tabular-nums; }
+@media (max-width: 920px) {
+    .signup .healthtrack-page-shell { display: block; max-width: 520px; }
+    .signup .healthtrack-page-shell::after { display: none; }
+}
+@media (max-width: 520px) {
+    .signup input, .signup select { font-size: 16px; }
+    .signup .signup-names { grid-template-columns: 1fr; }
+    .signup .healthtrack-page-shell { padding-block: 20px 28px; }
+}

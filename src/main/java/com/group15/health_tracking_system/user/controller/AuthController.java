@@ -3,35 +3,33 @@ package com.group15.health_tracking_system.user.controller;
 import com.group15.health_tracking_system.common.exception.DuplicateResourceException;
 import com.group15.health_tracking_system.user.dto.RegistrationRequest;
 import com.group15.health_tracking_system.user.entity.Role;
-import com.group15.health_tracking_system.user.entity.User;
-import com.group15.health_tracking_system.user.service.ProviderVerificationService;
+import com.group15.health_tracking_system.user.service.RegistrationMail;
+import com.group15.health_tracking_system.user.service.RegistrationRules;
 import com.group15.health_tracking_system.user.service.UserService;
-
-import jakarta.validation.Valid;
-
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
-
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.WebDataBinder;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class AuthController {
+    private final UserService users;
+    private final RegistrationMail mail;
 
-    private final UserService userService;
-    private final ProviderVerificationService verificationService;
+    public AuthController(UserService users, RegistrationMail mail) {
+        this.users = users;
+        this.mail = mail;
+    }
 
-    public AuthController(
-            UserService userService,
-            ProviderVerificationService verificationService) {
-
-        this.userService = userService;
-        this.verificationService = verificationService;
+    @InitBinder("registrationRequest")
+    void registrationFields(WebDataBinder binder) {
+        binder.setAllowedFields("role", "firstName", "lastName", "email", "password", "confirmPassword");
     }
 
     @GetMapping("/login")
@@ -40,187 +38,92 @@ public class AuthController {
     }
 
     @GetMapping("/register")
-    public String showRegistrationForm(
-            Model model) {
+    public String showRegistrationForm(Model model) {
+        var request = new RegistrationRequest();
+        if (!mail.local()) {
+            String email = mail.verified();
+            if (email == null) {
+                model.addAttribute("ready", mail.ready());
+                model.addAttribute("pending", mail.pending());
+                return "auth/verify-email";
+            }
+            request.setEmail(email);
+        }
+        model.addAttribute("registrationRequest", request);
+        return details(request, model);
+    }
 
-        model.addAttribute(
-                "registrationRequest",
-                new RegistrationRequest());
+    @PostMapping("/register/email")
+    public String sendCode(@RequestParam(defaultValue = "") String email, HttpServletRequest request,
+                           RedirectAttributes flash) {
+        if (!mail.local() && mail.verified() == null) {
+            String error = mail.request(email, request.getRemoteAddr());
+            if (error != null) flash.addFlashAttribute("problem", error);
+        }
+        return "redirect:/register";
+    }
 
-        model.addAttribute(
-                "registrationRoles",
-                List.of(
-                        Role.PATIENT,
-                        Role.PROVIDER));
+    @PostMapping("/register/verify")
+    public String confirmCode(@RequestParam(defaultValue = "") String code, RedirectAttributes flash) {
+        if (!mail.local() && !mail.confirm(code.strip())) {
+            flash.addFlashAttribute("problem", "The code is invalid or expired. Try again or request a new code.");
+        }
+        return "redirect:/register";
+    }
 
-        return "auth/register";
+    @PostMapping("/register/reset")
+    public String resetAddress() {
+        mail.reset();
+        return "redirect:/register";
     }
 
     @PostMapping("/register")
-    public String register(
-            @Valid
-            @ModelAttribute("registrationRequest")
-            RegistrationRequest request,
-
-            BindingResult bindingResult,
-
-            @RequestParam(
-                    value = "licenceFile",
-                    required = false)
-            MultipartFile licenceFile,
-
-            Model model) {
-
-        model.addAttribute(
-                "registrationRoles",
-                List.of(
-                        Role.PATIENT,
-                        Role.PROVIDER));
-
-        /*
-         * Check that the passwords match.
-         */
-        if (request.getPassword() != null
-                && request.getConfirmPassword() != null
-                && !request.getPassword()
-                        .equals(
-                                request.getConfirmPassword())) {
-
-            bindingResult.rejectValue(
-                    "confirmPassword",
-                    "password.mismatch",
-                    "Passwords do not match"
-            );
+    public String register(@ModelAttribute("registrationRequest") RegistrationRequest request,
+                           BindingResult result,
+                           @RequestParam(name = "licenceFile", required = false) List<MultipartFile> files,
+                           @RequestParam(defaultValue = "false") boolean chooseRole,
+                           Model model, RedirectAttributes flash) {
+        if (!mail.matches(request.getEmail())) return verifyAgain(flash);
+        if (result.hasFieldErrors("role")) model.addAttribute("badRole", true);
+        if (chooseRole || result.hasErrors()) return details(request, model);
+        if (files != null && files.size() > 1) {
+            result.rejectValue("role", "licence.count", "Only providers may attach one licence file.");
+            return details(request, model);
         }
-
-        /*
-         * ADMIN accounts cannot be created
-         * through public registration.
-         */
-        if (request.getRole()
-                == Role.ADMIN) {
-
-            bindingResult.rejectValue(
-                    "role",
-                    "role.invalid",
-                    "Administrator accounts cannot be self-registered"
-            );
-        }
-
-        /*
-         * Healthcare providers must submit
-         * a licence when registering.
-         */
-        if (request.getRole()
-                == Role.PROVIDER) {
-
-            if (licenceFile == null
-                    || licenceFile.isEmpty()) {
-
-                model.addAttribute(
-                        "licenceError",
-                        "Healthcare providers must upload a licence.");
-
-                return "auth/register";
-            }
-
-            String fileName =
-                    licenceFile.getOriginalFilename();
-
-            if (fileName == null
-                    || fileName.isBlank()) {
-
-                model.addAttribute(
-                        "licenceError",
-                        "The uploaded licence must have a file name.");
-
-                return "auth/register";
-            }
-
-            String lowerFileName =
-                    fileName.toLowerCase();
-
-            boolean validFile =
-                    lowerFileName.endsWith(".pdf")
-                    || lowerFileName.endsWith(".jpg")
-                    || lowerFileName.endsWith(".jpeg")
-                    || lowerFileName.endsWith(".png");
-
-            if (!validFile) {
-
-                model.addAttribute(
-                        "licenceError",
-                        "Only PDF, JPG, JPEG and PNG licence files are allowed.");
-
-                return "auth/register";
-            }
-
-            long maximumSize =
-                    10L * 1024L * 1024L;
-
-            if (licenceFile.getSize()
-                    > maximumSize) {
-
-                model.addAttribute(
-                        "licenceError",
-                        "Licence file must not exceed 10 MB.");
-
-                return "auth/register";
-            }
-        }
-
-        if (bindingResult.hasErrors()) {
-            return "auth/register";
-        }
-
         try {
-
-            /*
-             * UserService automatically disables
-             * provider accounts at registration.
-             */
-            User registeredUser =
-                    userService.register(
-                            request);
-
-            /*
-             * Providers immediately receive a
-             * PENDING verification record.
-             */
-            if (request.getRole()
-                    == Role.PROVIDER) {
-
-                verificationService
-                        .uploadLicence(
-                                registeredUser,
-                                licenceFile);
-
-                return "redirect:/login?verificationPending";
+            users.register(request, files == null || files.isEmpty() ? null : files.getFirst());
+            return request.getRole() == Role.PROVIDER
+                    ? "redirect:/login?verificationPending" : "redirect:/login?registered";
+        } catch (RegistrationRules.Invalid invalid) {
+            invalid.fields().forEach((field, message) -> {
+                if (field.equals("licenceFile")) model.addAttribute("licenceError", message);
+                else result.rejectValue(field, "registration." + field, message);
+            });
+        } catch (DuplicateResourceException duplicate) {
+            result.rejectValue("email", "registration.taken", duplicate.getMessage());
+        } catch (RegistrationMail.VerificationRequired expired) {
+            return verifyAgain(flash);
+        } catch (DataIntegrityViolationException | IllegalStateException failure) {
+            String message = "We couldn't save your account. Please try again or sign in if you already registered.";
+            if (!mail.local()) {
+                flash.addFlashAttribute("problem", message);
+                return "redirect:/register";
             }
-
-        } catch (DuplicateResourceException exception) {
-
-            bindingResult.rejectValue(
-                    "email",
-                    "email.duplicate",
-                    exception.getMessage()
-            );
-
-            return "auth/register";
-
-        } catch (IllegalArgumentException
-                | IllegalStateException exception) {
-
-            model.addAttribute(
-                    "licenceError",
-                    exception.getMessage());
-
-            return "auth/register";
+            model.addAttribute("problem", message);
         }
+        return details(request, model);
+    }
 
-        /*
-         * Patients can log in immediately.
-         */
-        return "redirect:/login?registered";
+    private String verifyAgain(RedirectAttributes flash) {
+        mail.reset();
+        flash.addFlashAttribute("problem", "Verify your email in this browser before creating your account.");
+        return "redirect:/register";
+    }
+
+    private String details(RegistrationRequest request, Model model) {
+        model.addAttribute("localMode", mail.local());
+        model.addAttribute("providerSelected", request.getRole() == Role.PROVIDER);
+        model.addAttribute("registrationRoles", List.of(Role.PATIENT, Role.PROVIDER));
+        return "auth/register";
     }
 }
