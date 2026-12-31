@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{medicine/parts :: head}"></head>
+<body class="healthtrack-ui healthtrack-app-layout rx-page">
+<div th:replace="~{fragments/navigation :: navigation('medication', 'Medication management')}"></div>
+<main class="healthtrack-page-shell">
+<div class="rx">
+<div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
+<h1>Prescribing permissions</h1>
+<section class="rx-panel">
+    <p>Grant this permission only after independently checking prescribing authority. Each patient must also give active consent.
+        Removing permission closes open requests and requires reassignment.</p>
+    <div th:each="p : ${people}" class="rx-row rx-line">
+        <div><strong th:text="|${p.provider.fullName} · ID ${p.provider.id}|"></strong>
+            <small th:text="${p.provider.email}"></small></div>
+        <span th:unless="${p.verified}">Verification required</span>
+        <form th:if="${p.verified}" method="post" th:action="@{/admin/medication-permissions/{id}(id=${p.provider.id})}">
+            <button name="grant" th:value="${!p.allowed}" th:text="${p.allowed?'Remove permission':'Grant prescribing permission'}"></button>
+        </form>
+    </div>
+</section>
+</div>
+</main>
+</body>
+</html>

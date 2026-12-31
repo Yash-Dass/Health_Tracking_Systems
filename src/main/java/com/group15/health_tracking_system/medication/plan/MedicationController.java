@@ -1,0 +1,165 @@
+package com.group15.health_tracking_system.medication.plan;
+
+import java.time.LocalDate;
+import java.util.*;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+/** Role-specific URLs are protected by the existing SecurityConfig plus per-record service checks. */
+@Controller
+public class MedicationController {
+    private final MedicationViews views;
+    private final PatientPlans patients;
+    private final ProviderPlans providers;
+    private final MedicationAccess access;
+
+    public MedicationController(MedicationViews views, PatientPlans patients,
+                                ProviderPlans providers, MedicationAccess access) {
+        this.views = views;
+        this.patients = patients;
+        this.providers = providers;
+        this.access = access;
+    }
+
+    @GetMapping({"/medication-dashboard","/medications"})
+    public String patient(Model model) { return dashboard(model,false); }
+
+    @GetMapping({"/schedules","/dose-records","/adherence"})
+    public String oldLinks() { return "redirect:/medications"; }
+
+    @GetMapping("/medications/reminders")
+    @ResponseBody
+    public List<String> reminders() { return views.reminders(); }
+
+    @GetMapping("/medications/archive")
+    public String archive(Model model) {
+        model.addAttribute("archive",views.archive());
+        return "medicine/archive";
+    }
+
+    @GetMapping("/provider/medications")
+    public String provider(Model model) { return dashboard(model,true); }
+
+    private String dashboard(Model model, boolean provider) {
+        model.addAttribute("provider",provider);
+        model.addAttribute("desk",views.dashboard(provider));
+        return "medicine/dashboard";
+    }
+
+    @GetMapping("/medications/{id}")
+    public String patientChart(@PathVariable long id, @RequestParam(required=false) LocalDate from,
+                               @RequestParam(required=false) LocalDate to, @RequestParam(defaultValue="1") int page, Model model) {
+        return chart(id,false,from,to,page,model);
+    }
+
+    @GetMapping("/provider/medications/{id}")
+    public String providerChart(@PathVariable long id, @RequestParam(required=false) LocalDate from,
+                                @RequestParam(required=false) LocalDate to, @RequestParam(defaultValue="1") int page, Model model) {
+        return chart(id,true,from,to,page,model);
+    }
+
+    private String chart(long id, boolean provider, LocalDate from, LocalDate to, int page, Model model) {
+        model.addAttribute("provider",provider);
+        model.addAttribute("fieldDefaults", Map.of("kind","FIXED"));
+        var chart = views.chart(id,provider,from,to);
+        var slots = chart.window().slots();
+        int perPage = 24;
+        int pages = Math.max(1,Math.ceilDiv(slots.size(),perPage));
+        int index = Math.clamp(page,1,pages);
+        model.addAttribute("visibleSlots",slots.subList((index-1)*perPage,Math.min(slots.size(),index*perPage)));
+        model.addAttribute("page",index);
+        model.addAttribute("pages",pages);
+        model.addAttribute("chart",chart);
+        return "medicine/chart";
+    }
+
+    @PostMapping("/medications/{id}")
+    public String submit(@PathVariable long id, @RequestParam Map<String,String> fields, RedirectAttributes flash) {
+        patients.submit(id,fields);
+        flash.addFlashAttribute("saved","EVENT".equals(fields.get("action"))
+                ? "Report saved. Provider review is not guaranteed. Contact your clinic directly if needed."
+                : "Saved. Your chart is up to date.");
+        if ("DOSE".equals(fields.get("action"))) {
+            if (fields.getOrDefault("page","").matches("[0-9]{1,6}")) flash.addAttribute("page",fields.get("page"));
+            for (String k : List.of("from","to"))
+                if (fields.containsKey(k) && fields.get(k).matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
+                    flash.addAttribute(k,fields.get(k));
+        }
+        return "redirect:/medications/" + id;
+    }
+
+    @GetMapping("/provider/medications/new/{patient}")
+    public String editor(@PathVariable long patient,@RequestParam(required=false) Long draft, Model model) {
+        model.addAttribute("edit",views.editor(patient,draft));
+        return "medicine/editor";
+    }
+
+    @PostMapping("/provider/medications/new/{patient}")
+    public String prepare(@PathVariable long patient,@RequestParam Map<String,String> fields,
+                          Model model, RedirectAttributes flash) {
+        if ("draft".equals(fields.get("mode"))) {
+            long id = providers.saveDraft(patient,fields);
+            flash.addFlashAttribute("saved","Draft saved. It is visible only to you.");
+            return "redirect:/provider/medications/new/"+patient+"?draft="+id;
+        }
+        var in = new PlanInput(fields);
+        var hidden = new TreeMap<>(in.draft());
+        hidden.put("token",in.token());
+        hidden.put("draft",in.text("draft",20));
+        hidden.put("draftVersion",in.text("draftVersion",20));
+        model.addAttribute("fields",hidden);
+        model.addAttribute("review",providers.preview(patient,fields));
+        return "medicine/preview";
+    }
+
+    @PostMapping("/provider/medications/issue/{patient}")
+    public String issue(@PathVariable long patient,@RequestParam Map<String,String> fields) {
+        return "redirect:/provider/medications/"+providers.issue(patient,fields);
+    }
+
+    @PostMapping("/provider/medications/{id}")
+    public String decision(@PathVariable long id,@RequestParam Map<String,String> fields,RedirectAttributes flash) {
+        providers.decide(id,fields);
+        flash.addFlashAttribute("saved","Decision recorded and added to the patient's updates.");
+        return "redirect:/provider/medications";
+    }
+
+    @GetMapping("/admin/medication-permissions")
+    public String permissions(Model model) {
+        model.addAttribute("people",access.permissions());
+        return "medicine/permissions";
+    }
+
+    @PostMapping("/admin/medication-permissions/{id}")
+    public String change(@PathVariable long id,@RequestParam boolean grant) {
+        access.permission(id,grant);
+        return "redirect:/admin/medication-permissions";
+    }
+
+    @ExceptionHandler(PlanInput.Invalid.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public String conflict(PlanInput.Invalid error, Model model) {
+        model.addAttribute("problem",error.getMessage());
+        return "medicine/problem";
+    }
+
+    @ExceptionHandler({ConcurrencyFailureException.class,DataIntegrityViolationException.class})
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public String retry(Model model) {
+        model.addAttribute("problem","The change could not be saved. Reload the latest chart before trying again.");
+        return "medicine/problem";
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public String forbidden(Model model) {
+        model.addAttribute("problem","You do not have access to this medication record.");
+        return "medicine/problem";
+    }
+}

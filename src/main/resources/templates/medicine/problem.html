@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{medicine/parts :: head}"></head>
+<body class="healthtrack-ui healthtrack-app-layout rx-page">
+<div th:replace="~{fragments/navigation :: navigation('medication', 'Medication management')}"></div>
+<main class="healthtrack-page-shell">
+<div class="rx">
+<div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
+<section class="rx-panel" role="alert">
+    <h1>Check your chart</h1>
+    <p th:text="${problem}"></p>
+    <div class="rx-links"><button type="button" data-back>Go back</button><a th:href="@{/dashboard}">Dashboard</a></div>
+</section>
+</div>
+</main>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Medications · HealthTrack</title>
+    <link rel="stylesheet" th:href="@{/css/healthtrack-ui.css}">
+    <link rel="stylesheet" th:href="@{/css/medications.css}">
+    <script defer th:src="@{/js/medications.js}"></script>
+</head>
+<body>
+<div th:fragment="urgent" class="rx-warning">
+    <strong>Possible overdose or severe symptoms, including trouble breathing?</strong>
+    Get emergency help now. Do not wait for a reply in HealthTrack.
+    <a th:if="${!@rx.emergency().isEmpty()}" th:href="|tel:${@rx.emergency()}|" th:text="|Call ${@rx.emergency()}|"></a>
+    For a missed dose, check the medicine's instructions or ask your pharmacist.
+</div>
+<input th:fragment="token" type="hidden" name="token" th:value="${@rx.token()}">
+<div th:fragment="rule(fields,proposal)" data-rule>
+    <div class="rx-grid">
+        <label>Timing
+            <select name="kind">
+                <option value="FIXED">Specific times each day</option>
+                <option value="INTERVAL" th:selected="${fields['kind']=='INTERVAL'}">Regular interval</option>
+                <option th:unless="${proposal}" value="CONDITION" th:selected="${fields['kind']=='CONDITION'}">Condition only</option>
+            </select>
+        </label>
+        <label>Effective from
+            <input type="datetime-local" name="from" th:value="${fields['from']}" th:required="${proposal}">
+            <small th:unless="${proposal}">Leave blank for immediate effect. Intervals require a start time.</small>
+        </label>
+        <label data-kind="FIXED">Local times
+            <input name="times" maxlength="160" placeholder="08:00, 20:00" th:value="${fields['times']}">
+            <small>Use 24-hour times separated by commas.</small>
+        </label>
+        <label data-kind="INTERVAL">Minutes between doses
+            <input type="number" name="minutes" min="1" max="525600" th:value="${fields['minutes']}">
+            <small>Count from the effective start across midnight.</small>
+        </label>
+        <label th:unless="${proposal}" data-kind="CONDITION">Conditions
+            <textarea name="trigger" maxlength="500" th:text="${fields['trigger']}"></textarea>
+        </label>
+        <label th:unless="${proposal}" data-kind="CONDITION">Trigger when
+            <select name="match"><option value="ANY">Any condition applies</option>
+                <option value="ALL" th:selected="${fields['match']=='ALL'}">All conditions apply</option></select>
+        </label>
+    </div>
+</div>
+<div th:fragment="version(v,c)" class="rx-version">
+    <div class="rx-row"><strong th:text="|Version ${v.number} · ${v.phase}|"></strong>
+        <span th:text="|From ${@rx.show(v.effectiveAt,c.zone)}|"></span></div>
+    <p th:text="|${v.dose} · ${v.route}|"></p>
+    <p th:if="${v.timing != null}" th:text="${v.timing.description}"></p>
+    <p class="rx-notes" th:text="${v.instructions}"></p>
+    <small th:text="|Issued by ${v.author.fullName} · ${c.zone}|"></small>
+</div>
+</body>
+</html>

@@ -1,5 +1,6 @@
 package com.group15.health_tracking_system.consent.service;
 
+import com.group15.health_tracking_system.medication.plan.MedicationAccess;
 import com.group15.health_tracking_system.common.exception.ResourceNotFoundException;
 import com.group15.health_tracking_system.consent.entity.Consent;
 import com.group15.health_tracking_system.consent.entity.ConsentStatus;
@@ -15,6 +16,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class ConsentService {
 
+    private final MedicationAccess medicationAccess;
+
     private final ConsentRepository consentRepository;
     private final UserRepository userRepository;
 
@@ -22,11 +25,13 @@ public class ConsentService {
             healthRecordChangeRequestCancellationService;
 
     public ConsentService(
+            MedicationAccess medicationAccess,
             ConsentRepository consentRepository,
             UserRepository userRepository,
             HealthRecordChangeRequestCancellationService
                     healthRecordChangeRequestCancellationService) {
 
+        this.medicationAccess = medicationAccess;
         this.consentRepository =
                 consentRepository;
 
@@ -103,6 +108,7 @@ public class ConsentService {
                         );
 
         consent.revoke();
+        medicationAccess.consentLost(patientId, providerId);
 
         consentRepository.save(
                 consent

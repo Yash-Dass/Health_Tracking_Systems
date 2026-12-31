@@ -1,5 +1,6 @@
 package com.group15.health_tracking_system.user.service;
 
+import com.group15.health_tracking_system.medication.plan.MedicationAccess;
 import com.group15.health_tracking_system.user.entity.ProviderVerification;
 import com.group15.health_tracking_system.user.entity.VerificationStatus;
 import com.group15.health_tracking_system.user.repository.ProviderVerificationRepository;
@@ -24,14 +25,18 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class ProviderVerificationService {
 
+    private final MedicationAccess medicationAccess;
+
     private final ProviderVerificationRepository repository;
 
     private static final String UPLOAD_DIRECTORY =
             "uploads/provider-licenses";
 
     public ProviderVerificationService(
+            MedicationAccess medicationAccess,
             ProviderVerificationRepository repository) {
 
+        this.medicationAccess = medicationAccess;
         this.repository = repository;
     }
 
@@ -147,6 +152,7 @@ public class ProviderVerificationService {
             verification.setVerifiedAt(
                     null);
 
+            medicationAccess.providerSuspended(provider);
             return repository.save(
                     verification);
 
@@ -279,6 +285,7 @@ public class ProviderVerificationService {
 
         verification.setStatus(
                 VerificationStatus.REJECTED);
+        medicationAccess.providerSuspended(verification.getProvider());
 
         verification.setAdminNote(
                 cleanNote(

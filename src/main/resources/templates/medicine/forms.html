@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="patient">
+    <section class="rx-panel" id="actions">
+        <h2>Tracking and requests</h2>
+        <p>Tracking controls in-app reminders. It never records a dose or changes a prescription.</p>
+        <form th:if="${x.phase=='SCHEDULED' or x.phase=='ACTIVE'}" method="post" th:action="@{/medications/{id}(id=${c.id})}">
+            <input th:replace="~{medicine/parts :: token}">
+            <input type="hidden" name="serial" th:value="${c.serialNo}">
+            <input type="hidden" name="version" th:value="${v.number}">
+            <button th:if="${x.tracking}" name="action" value="MUTE" class="rx-secondary">Mute reminders</button>
+            <button th:unless="${x.tracking or (c.stopReported and x.flags>0)}" name="action" value="TRACK"
+                    th:text="|Confirm tracking for version ${v.number}|"></button>
+        </form>
+        <th:block th:if="${!x.closed and x.connected and !c.stopReported}">
+            <details th:if="${q==null and x.queued==null and x.phase=='ACTIVE' and v.timing.ruleKind!='CONDITION'}">
+                <summary>Request a time change</summary>
+                <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
+                    <input th:replace="~{medicine/parts :: token}">
+                    <input type="hidden" name="serial" th:value="${c.serialNo}">
+                    <p th:text="|Proposed times in ${c.zone}. Your current schedule remains in place during review.|"></p>
+                    <div th:replace="~{medicine/parts :: rule(${fieldDefaults},true)}"></div>
+                    <label>Reason<textarea name="reason" maxlength="700" required></textarea></label>
+                    <button name="action" value="TIMES">Send time request</button>
+                </form>
+            </details>
+            <details th:if="${q==null or q.intent=='TIMES'}">
+                <summary>Ask about stopping</summary>
+                <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
+                    <input th:replace="~{medicine/parts :: token}">
+                    <input type="hidden" name="serial" th:value="${c.serialNo}">
+                    <p>Sending a question leaves your plan unchanged.</p>
+                    <label>Why are you asking?<textarea name="reason" maxlength="700" required></textarea></label>
+                    <label th:if="${q!=null}"><input type="checkbox" name="replace" th:value="${q.id}" required>
+                        Replace my pending time proposal with this question</label>
+                    <button name="action" value="ASK_STOP">Send stop request</button>
+                </form>
+            </details>
+        </th:block>
+        <details>
+            <summary>I already stopped</summary>
+            <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
+                <input th:replace="~{medicine/parts :: token}">
+                <input type="hidden" name="event" value="STOPPED">
+                <p>This records a fact, closes an open request, mutes reminders and flags follow-up. The prescription stays visible.</p>
+                <label>When did you stop? Leave blank if unknown<input type="datetime-local" name="occurred"></label>
+                <label>Reason or symptoms (optional)<textarea name="detail" maxlength="700"></textarea></label>
+                <button name="action" value="EVENT">Save report and flag follow-up</button>
+            </form>
+        </details>
+        <details>
+            <summary>Record a separate event or concern</summary>
+            <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
+                <input th:replace="~{medicine/parts :: token}">
+                <p>For a known scheduled dose, use the slot below. Separate events stay outside the scheduled counts.</p>
+                <div class="rx-grid">
+                    <label>What happened?
+                        <select name="event" required>
+                            <option value="">Select event</option><option value="EXTRA">Extra dose</option>
+                            <option value="SYMPTOMS">Symptoms</option><option value="MISSED">Missed dose, slot unknown</option>
+                            <option value="PRIOR">Prior dose</option><option value="AS_NEEDED">Condition-only dose</option>
+                        </select>
+                    </label>
+                    <label>Actual time if known<input type="datetime-local" name="occurred"></label>
+                </div>
+                <label>Amount and details if known<textarea name="detail" maxlength="700"></textarea></label>
+                <button name="action" value="EVENT">Save event</button>
+            </form>
+        </details>
+    </section>
+    <details class="rx-panel">
+        <summary>Choose a reviewer or backup</summary>
+        <p>Only providers with active consent and prescribing permission are eligible.
+            <a th:href="@{/patient/consents}">Manage consent</a></p>
+        <p>Reassignment closes your pending request. The new reviewer can see this chart. Backup access opens only when a review is due.</p>
+        <p th:if="${c.cover!=null}" th:text="|Current backup · ${c.cover.fullName}|"></p>
+        <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
+            <input th:replace="~{medicine/parts :: token}">
+            <input type="hidden" name="serial" th:value="${c.serialNo}">
+            <label>Authorized provider<select name="provider">
+                <option value="">Remove backup</option>
+                <option th:each="p : ${chart.choices}" th:if="${c.detached or p.id!=c.prescriber.id}"
+                        th:value="${p.id}" th:text="|${p.fullName} · ${p.id}|"></option>
+            </select></label>
+            <div class="rx-links"><button name="action" value="REASSIGN">Assign primary reviewer</button>
+                <button name="action" value="COVER" class="rx-secondary">Update backup</button></div>
+        </form>
+    </details>
+</div>
+<section class="rx-panel" th:fragment="decision" id="decision" th:if="${!x.closed or x.flags>0}">
+    <h2>Provider decision</h2>
+    <p th:if="${q!=null}" th:text="|Your response resolves request ${q.id}.|"></p>
+    <p th:if="${q==null}">This will be recorded as a direct decision.</p>
+    <form method="post" th:action="@{/provider/medications/{id}(id=${c.id})}" data-decision>
+        <input th:replace="~{medicine/parts :: token}">
+        <input type="hidden" name="serial" th:value="${c.serialNo}">
+        <input type="hidden" name="effectiveVersion" th:value="${x.effective}">
+        <input th:if="${q!=null}" type="hidden" name="request" th:value="${q.id}">
+        <label th:if="${x.flags>0}"><input type="checkbox" name="reviewed" value="yes" required>
+            I reviewed all open patient reports shown above and documented follow-up below.</label>
+        <label>Outcome
+            <select name="action" required>
+                <option value="">Choose a decision</option>
+                <option th:if="${x.closed}" value="FOLLOW_UP">Record follow-up only</option>
+                <th:block th:unless="${x.closed}">
+                    <option th:if="${q!=null or x.flags>0}" value="KEEP">Keep current plan</option>
+                    <option th:if="${q!=null and q.intent=='TIMES' and x.phase=='ACTIVE' and x.queued==null}" value="ACCEPT">Accept exact proposed times</option>
+                    <option th:if="${x.phase=='ACTIVE' and x.queued==null}" value="REPLACE">Issue a replacement schedule</option>
+                    <option th:if="${x.phase=='ACTIVE'}" value="HOLD">Hold now</option>
+                    <option th:if="${x.phase=='HELD' and x.queued==null and q==null}" value="RESUME">Resume with a new schedule</option>
+                    <option value="STOP">Stop now and close course</option>
+                </th:block>
+            </select>
+        </label>
+        <div data-replacement>
+            <p th:text="|Only complete for replacement or resumption. Times use ${c.zone}.|"></p>
+            <div class="rx-grid">
+                <label>Dose and unit<input name="dose" maxlength="120" th:value="${v.dose}"></label>
+                <label>Route<input name="route" maxlength="100" th:value="${v.route}"></label>
+            </div>
+            <div th:replace="~{medicine/parts :: rule(${fieldDefaults},false)}"></div>
+        </div>
+        <label>Reason and follow-up shown to patient<textarea name="reason" maxlength="1000" required></textarea></label>
+        <label>Instructions shown to patient<textarea name="instructions" maxlength="1000" required></textarea></label>
+        <label><input type="checkbox" required> I checked the current version, effective time and intended outcome.</label>
+        <button>Sign decision and notify patient</button>
+    </form>
+</section>
+<details th:fragment="dose(s)" th:if="${!provider and !s.future}">
+    <summary th:text="${s.report==null ? 'Log dose' : 'Correct report'}"></summary>
+    <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
+        <input th:replace="~{medicine/parts :: token}">
+        <input type="hidden" name="due" th:value="${@rx.utc(s.due)}">
+        <input type="hidden" name="from" th:value="${chart.from}">
+        <input type="hidden" name="to" th:value="${chart.to}">
+        <input type="hidden" name="page" th:value="${page}">
+        <input type="hidden" name="version" th:value="${s.version}">
+        <input type="hidden" th:if="${s.report!=null}" name="replaces" th:value="${s.report.id}">
+        <div class="rx-grid">
+            <label>Outcome<select required name="outcome"><option value="">Choose</option>
+                <option value="TAKEN">Taken</option><option value="SKIPPED">Skipped</option><option value="MISSED">Missed</option>
+            </select></label>
+            <label>Time taken if known<input name="actual" type="datetime-local"></label>
+        </div>
+        <label th:if="${s.report!=null}">Correction reason<input name="reason" maxlength="700" required></label>
+        <button>Save report</button>
+    </form>
+</details>
+</body>
+</html>
