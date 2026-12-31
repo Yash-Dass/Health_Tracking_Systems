@@ -10,14 +10,20 @@ import java.util.stream.Collectors;
 /** Only explicitly named parameters are consumed. Entity binding is deliberately avoided. */
 record PlanInput(Map<String, String> values) {
     static final Set<String> DRAFT = Set.of("medicine", "dose", "route", "zone", "from", "end",
-            "kind", "times", "minutes", "trigger", "match", "instructions", "previous");
+            "kind", "times", "minutes", "unit", "trigger", "match", "instructions", "previous");
 
     static void require(boolean ok, String message) {
         if (!ok) throw new Invalid(message);
     }
 
-    static final class Invalid extends RuntimeException {
+    static class Invalid extends RuntimeException {
         Invalid(String message) { super(message); }
+    }
+
+    static final class StartExpired extends Invalid {
+        StartExpired() {
+            super("The selected start has passed. Clear the start to use the signing time, or choose a future time.");
+        }
     }
 
     String text(String name, int max) {

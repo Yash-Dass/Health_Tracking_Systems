@@ -25,20 +25,33 @@
                 <option th:unless="${proposal}" value="CONDITION" th:selected="${fields['kind']=='CONDITION'}">Condition only</option>
             </select>
         </label>
-        <label>Effective from
-            <input type="datetime-local" name="from" th:value="${fields['from']}" th:required="${proposal}">
-            <small th:unless="${proposal}">Leave blank for immediate effect. Intervals require a start time.</small>
-        </label>
+        <div>
+            <label><span th:text="${proposal ? 'Proposed start' : 'Effective from (optional)'}"></span>
+                <input type="datetime-local" name="from" th:value="${fields['from']}" th:required="${proposal}">
+            </label>
+            <small th:if="${proposal}">Select a future time. Your provider must review the proposal before it starts.</small>
+            <th:block th:unless="${proposal}">
+                <small data-start-note>Leave blank to start when signed. A specific start must still be in the future when signed.</small>
+                <button type="button" hidden class="rx-secondary rx-clear" data-start-now>Clear date and start when signed</button>
+            </th:block>
+        </div>
         <label data-kind="FIXED">Local times
             <input name="times" maxlength="160" placeholder="08:00, 20:00" th:value="${fields['times']}">
-            <small>Use 24-hour times separated by commas.</small>
+            <small>Separate 24-hour times with commas. Times before the start are excluded.</small>
         </label>
-        <label data-kind="INTERVAL">Minutes between doses
-            <input type="number" name="minutes" min="1" max="525600" th:value="${fields['minutes']}">
-            <small>Count from the effective start across midnight.</small>
-        </label>
+        <div data-kind="INTERVAL">
+            <div class="rx-grid">
+                <label>Every<input type="number" name="minutes" min="1" step="1" max="525600" th:value="${fields['minutes']}"></label>
+                <label>Unit<select name="unit">
+                    <option value="MINUTES">Minutes</option>
+                    <option value="HOURS" th:selected="${fields['unit']=='HOURS'}">Hours</option>
+                </select></label>
+            </div>
+            <small>The first scheduled time is the effective start. The interval continues across midnight.</small>
+        </div>
         <label th:unless="${proposal}" data-kind="CONDITION">Conditions
             <textarea name="trigger" maxlength="500" th:text="${fields['trigger']}"></textarea>
+            <small>This plan has no automatic dose times. The patient can record a condition-only dose in the dose log.</small>
         </label>
         <label th:unless="${proposal}" data-kind="CONDITION">Trigger when
             <select name="match"><option value="ANY">Any condition applies</option>

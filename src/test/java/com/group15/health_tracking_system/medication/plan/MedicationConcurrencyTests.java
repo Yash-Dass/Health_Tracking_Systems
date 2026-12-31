@@ -31,14 +31,30 @@ class MedicationConcurrencyTests {
         long id = tx.execute(s -> seed(due));
         var barrier = new CyclicBarrier(2);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> save(id,due,barrier,"TAKEN"));
-            var second = pool.submit(() -> save(id,due,barrier,"SKIPPED"));
+            var first = pool.submit(() -> save(id,due,barrier,"TAKEN",null));
+            var second = pool.submit(() -> save(id,due,barrier,"SKIPPED",null));
+            assertNotEquals(first.get(20,TimeUnit.SECONDS),second.get(20,TimeUnit.SECONDS));
+        }
+        long original = tx.execute(s -> {
+            var c = db.em.find(RxOrder.class,id);
+            var logs=db.reports(c,due,due.plusSeconds(1));
+            assertEquals(1,logs.size());
+            assertEquals(1L,db.one(Long.class,"select count(e) from RxEntry e where e.course=?1",c));
+            return logs.getFirst().getId();
+        });
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> save(id,due,barrier,"MISSED",original));
+            var second = pool.submit(() -> save(id,due,barrier,"TAKEN",original));
             assertNotEquals(first.get(20,TimeUnit.SECONDS),second.get(20,TimeUnit.SECONDS));
         }
         tx.executeWithoutResult(s -> {
-            var c = db.em.find(RxOrder.class,id);
-            assertEquals(1,db.reports(c,due,due.plusSeconds(1)).size());
-            assertEquals(1L,db.one(Long.class,"select count(e) from RxEntry e where e.course=?1",c));
+            var c=db.em.find(RxOrder.class,id);
+            var history=db.reports(c,due,due.plusSeconds(1));
+            assertEquals(2,history.size());
+            assertEquals(original,history.getFirst().getReplacesId());
+            assertEquals(2,history.getFirst().getSequence());
+            assertEquals(1,db.window(c,db.versions(c),due,due.plusSeconds(1),db.now()).slots().size());
+            assertEquals(2L,db.one(Long.class,"select count(e) from RxEntry e where e.course=?1",c));
         });
     }
 
@@ -65,13 +81,18 @@ class MedicationConcurrencyTests {
         return c.getId();
     }
 
-    private boolean save(long id, Instant due, CyclicBarrier barrier, String outcome) throws Exception {
+    private boolean save(long id, Instant due, CyclicBarrier barrier, String outcome, Long replaces) throws Exception {
         try {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                     "two-tabs@example.test","unused",List.of(new SimpleGrantedAuthority("ROLE_PATIENT"))));
             barrier.await(10,TimeUnit.SECONDS);
-            patients.submit(id,Map.of("action","DOSE","version","1","due",due.toString().replace("Z",""),
+            var command=new HashMap<>(Map.of("action","DOSE","version","1","due",due.toString().replace("Z",""),
                     "outcome",outcome,"token",UUID.randomUUID().toString()));
+            if (replaces!=null) {
+                command.put("replaces",replaces.toString());
+                command.put("reason","Concurrent correction test");
+            }
+            patients.submit(id,command);
             return true;
         } catch (PlanInput.Invalid stale) {
             assertTrue(stale.getMessage().contains("already been updated"));

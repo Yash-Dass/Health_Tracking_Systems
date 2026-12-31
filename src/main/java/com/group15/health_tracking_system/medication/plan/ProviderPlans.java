@@ -25,6 +25,22 @@ public class ProviderPlans {
         User who = access.actor(Role.PROVIDER, true);
         User patient = access.checkPatient(who, patientId);
         var draft = draft(in, who, patient);
+        var fields = in.draft();
+        // The provider row is locked. A double click on a new form must not
+        // create a second draft, even after the first one has been signed.
+        String creationKey = draft == null ? null : draft.fields.get("_createdWith");
+        if (draft == null && values.containsKey("token")) {
+            creationKey = in.token();
+            var existing = db.one(RxDraft.class, """
+                    select d from RxDraft d join d.fields f
+                    where d.author=?1 and key(f)='_createdWith' and value(f)=?2""",who,creationKey);
+            if (existing != null) {
+                require(!existing.closed && existing.patient.getId().equals(patientId)
+                        && fields.entrySet().stream().allMatch(e -> e.getValue().equals(existing.fields.get(e.getKey()))),
+                        "This form was already used. Check the issued plans and saved drafts first.");
+                return existing.getId();
+            }
+        }
         if (draft == null) {
             draft = new RxDraft();
             draft.patient = patient;
@@ -32,7 +48,8 @@ public class ProviderPlans {
             db.em.persist(draft);
         }
         draft.fields.clear();
-        draft.fields.putAll(in.draft());
+        draft.fields.putAll(fields);
+        if (creationKey != null) draft.fields.put("_createdWith",creationKey);
         db.em.flush();
         return draft.getId();
     }
@@ -67,7 +84,8 @@ public class ProviderPlans {
     }
 
     static void validateTime(RxOrder c, Instant t, Instant now) {
-        require(t != null && !t.isBefore(now), "The start has passed. Choose a future time or issue now.");
+        require(t != null, "Choose a start time.");
+        if (t.isBefore(now)) throw new PlanInput.StartExpired();
         require(c.endAt == null || t.isBefore(c.endAt), "The start must be before the end of the course.");
     }
 
@@ -87,8 +105,10 @@ public class ProviderPlans {
     }
 
     private RxRevision first(PlanInput in, RxOrder c, Instant now) {
-        return revision(c, c.prescriber, start(in,c,now), "ACTIVE", Timing.read(in),
+        var initial = revision(c, c.prescriber, start(in,c,now), "ACTIVE", Timing.read(in),
                 in.need("dose",120), in.need("route",100), in.need("instructions",1000));
+        Schedule.requireOccurrence(c,initial);
+        return initial;
     }
 
     private boolean overlap(RxOrder c, Instant start) {
@@ -181,12 +201,16 @@ public class ProviderPlans {
         int before = c.revision;
         RxRevision next = null;
         boolean queued = h.getLast().effectiveAt.isAfter(now);
+        require(!"RESUME".equals(action) || pending == null,
+                "Respond to the pending stop request before resuming.");
         switch (action) {
             case "KEEP" -> require(request != null || !flags.isEmpty(), "Select the review you are resolving.");
             case "FOLLOW_UP" -> require(terminal && !flags.isEmpty(), "No closed-course follow-up is pending.");
             case "ACCEPT" -> {
                 require("ACTIVE".equals(phase) && !queued && request != null && pending.intent.equals("TIMES"),
                         "Only a pending time proposal can be accepted.");
+                require(!pending.effectiveAt.isBefore(now),
+                        "The proposed start has passed. Choose a different schedule or keep the current plan.");
                 validateTime(c,pending.effectiveAt,now);
                 next = revision(c,who,pending.effectiveAt,"ACTIVE",pending.proposal,current.dose,current.route,instructions);
             }
@@ -205,9 +229,8 @@ public class ProviderPlans {
             }
             default -> throw new PlanInput.Invalid("Choose a decision.");
         }
-        require(request == null || !"ASK_STOP".equals(pending.intent) || !"RESUME".equals(action),
-                "A stop request cannot be resolved by resuming a held course.");
         if (next != null) {
+            if ("ACTIVE".equals(next.phase)) Schedule.requireOccurrence(c,next);
             c.revision = next.number;
             db.em.persist(next);
             db.cancelQueued(c,next.effectiveAt);

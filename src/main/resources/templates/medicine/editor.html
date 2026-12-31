@@ -8,7 +8,7 @@
 <div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
 <a th:href="@{/provider/medications}">← Medication plans</a>
 <h1 th:text="${edit.draft==null ? 'New medication plan' : 'Edit private draft'}"></h1>
-<p class="rx-warning" th:if="${validation}" role="alert" th:text="|Draft saved. ${validation}|"></p>
+<p class="rx-warning" th:if="${validation}" role="alert" tabindex="-1" data-edit-alert><strong>Draft saved. </strong><span th:text="${validation}"></span> <a href="#timing">Check schedule</a></p>
 <p>Step 1 of 2 · Review saves a private draft. The patient sees it only after you issue it.</p>
 <p th:text="|${edit.patient.fullName} · P-${edit.patient.id}|"></p>
 <form class="rx-panel" th:action="@{/provider/medications/new/{id}(id=${edit.patient.id})}" method="post" th:with="f=${edit.fields}">
@@ -24,7 +24,8 @@
         <label>Route<input name="route" th:value="${f['route']}" maxlength="100" required></label>
         <label>Named time zone<input name="zone" th:value="${f['zone']}" maxlength="64" required></label>
     </div>
-    <h2>Schedule</h2>
+    <h2 id="timing">Schedule</h2>
+    <p>Choose how the app calculates doses. Text in the instructions never sets the times.</p>
     <div th:replace="~{medicine/parts :: rule(${f},false)}"></div>
     <div class="rx-grid">
         <label>Ends before (optional)<input type="datetime-local" name="end" th:value="${f['end']}"></label>
@@ -36,6 +37,7 @@
         </label>
     </div>
     <label>Instructions for the patient<textarea name="instructions" maxlength="1000" required th:text="${f['instructions']}"></textarea></label>
+    <p class="rx-warning" th:if="${validation}" data-edit-warning th:text="${validation}"></p>
     <div class="rx-links">
         <button name="mode" value="preview">Save and review →</button>
         <button class="rx-secondary" formnovalidate name="mode" value="draft">Save private draft</button>

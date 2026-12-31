@@ -34,9 +34,13 @@ public class Timing {
             }
             case "INTERVAL" -> {
                 long n = in.number("minutes");
-                require(n > 0 && n <= 525600, "Enter an interval of 1 to 525600 minutes.");
-                t.everyMinutes = (int)n;
-                in.need("from", 32);
+                String unit = in.text("unit",8);
+                require(unit.isEmpty() || "MINUTES".equals(unit) || "HOURS".equals(unit), "Select hours or minutes.");
+                boolean hours = "HOURS".equals(unit);
+                require(n > 0 && n <= (hours ? 8760 : 525600),
+                        hours ? "Enter an interval of 1 to 8760 whole hours." : "Enter an interval of 1 to 525600 minutes.");
+                t.everyMinutes = (int)(hours ? n*60 : n);
+                // For an immediate issue the signed effective instant is the anchor.
             }
             case "CONDITION" -> {
                 t.conditionText = in.need("trigger", 500);
@@ -52,7 +56,10 @@ public class Timing {
 
     public String getDescription() {
         return switch (ruleKind) {
-            case "INTERVAL" -> "Every " + everyMinutes + " minutes from the start time";
+            case "INTERVAL" -> everyMinutes % 60 == 0
+                    ? "Every " + (everyMinutes / 60) + (everyMinutes == 60 ? " hour" : " hours")
+                            + " (" + everyMinutes + " minutes) from the start time"
+                    : "Every " + everyMinutes + (everyMinutes == 1 ? " minute" : " minutes") + " from the start time";
             case "FIXED" -> "Daily at " + wallTimes.replace(",", ", ");
             default -> "Only when " + matchMode.toLowerCase(Locale.ROOT) + " apply · " + conditionText;
         };

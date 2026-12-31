@@ -31,7 +31,9 @@ final class Schedule {
         return phase.equals("STOPPED") || phase.equals("ENDED");
     }
 
-    record Slot(Instant due, int version, String localTime, RxDose report, boolean future) {}
+    record Slot(Instant due, int version, String localTime, RxDose report, boolean future) {
+        public LocalDate day(String zone) { return due.atZone(ZoneId.of(zone)).toLocalDate(); }
+    }
     record Window(List<Slot> slots, Set<String> exceptions) {}
     record Counts(int due, int taken, int skipped, int missed, int unknown) {
         public String takenRate() { return percent(taken); }
@@ -99,6 +101,57 @@ final class Schedule {
                 slots.put(d.dueAt, new Slot(d.dueAt, d.revision, d.localDue, d, false));
         }
         return new Window(List.copyOf(slots.values()), exceptions);
+    }
+
+    /**
+     * Find the nearest scheduled time either strictly after now or at/before it.
+     * Walk effective segments in signing order, including a stop that superseded
+     * an earlier queued change. Never expand a long course one minute at a time.
+     */
+    static Slot nearest(RxOrder c, List<RxRevision> history, Instant now, boolean forward) {
+        Instant cap = c.endAt;
+        Slot best = null;
+        for (var r : history.reversed()) {
+            var end = cap;
+            if (cap == null || cap.isAfter(r.effectiveAt)) cap = r.effectiveAt;
+            if (!"ACTIVE".equals(r.phase) || "CONDITION".equals(r.timing.ruleKind)) continue;
+            var lo = r.effectiveAt;
+            if (forward) {
+                if (!lo.isAfter(now)) lo = now.plusNanos(1);
+            } else if (end == null || end.isAfter(now)) end = now.plusNanos(1);
+            if (end != null && !lo.isBefore(end)) continue;
+            Instant candidate;
+            if ("INTERVAL".equals(r.timing.ruleKind)) {
+                long seconds = 60L * r.timing.everyMinutes;
+                var pivot = forward ? lo : end.minusNanos(1);
+                long steps = Duration.between(r.effectiveAt,pivot).getSeconds() / seconds;
+                candidate = r.effectiveAt.plusSeconds(steps * seconds);
+                if (candidate.isBefore(lo)) candidate = candidate.plusSeconds(seconds);
+                if (end != null && !candidate.isBefore(end)) continue;
+            } else {
+                // Daily local times may skip a day at a civil time-zone transition.
+                if (forward) {
+                    var limit = lo.plus(Duration.ofDays(4));
+                    if (end == null || end.isAfter(limit)) end = limit;
+                } else {
+                    var limit = end.minus(Duration.ofDays(4));
+                    if (lo.isBefore(limit)) lo = limit;
+                }
+                var window = between(c,List.of(r),List.of(),lo,end,now).slots;
+                if (window.isEmpty()) continue;
+                candidate = (forward ? window.getFirst() : window.getLast()).due;
+            }
+            if (best == null || (forward ? candidate.isBefore(best.due) : candidate.isAfter(best.due)))
+                best = new Slot(candidate,r.number,show(candidate,c.zone),null,forward);
+        }
+        return best;
+    }
+
+    static void requireOccurrence(RxOrder c, RxRevision r) {
+        if (!"CONDITION".equals(r.timing.ruleKind)) {
+            PlanInput.require(nearest(c,List.of(r),r.effectiveAt.minusSeconds(1),true)!=null,
+                    "No scheduled time falls between the start and end. Check the local times and end date.");
+        }
     }
 
     private static void put(Map<Instant,Slot> slots, RxOrder c, RxRevision r, Instant at, Instant now) {

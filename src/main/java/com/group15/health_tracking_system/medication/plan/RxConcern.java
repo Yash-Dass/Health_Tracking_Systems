@@ -21,6 +21,17 @@ public class RxConcern extends BaseEntity {
 
     protected RxConcern() {}
     public RxOrder getCourse() { return course; }
+    public String getLabel() {
+        return switch (kind) {
+            case "STOPPED" -> "Patient reported stopping";
+            case "SYMPTOMS" -> "Symptoms";
+            case "PRIOR" -> "Prior or unscheduled dose";
+            case "MISSED" -> "Missed dose, time unknown";
+            case "AS_NEEDED" -> "Condition-only dose taken";
+            case "EXTRA" -> "Extra dose";
+            default -> kind;
+        };
+    }
     public String getKind() { return kind; }
     public String getDetail() { return detail; }
     public Instant getOccurred() { return occurred; }

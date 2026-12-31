@@ -48,10 +48,13 @@ public class PatientPlans {
                 require(Set.of("ACTIVE","SCHEDULED").contains(phase), "This plan cannot be tracked now.");
                 require(db.openEvents(c).stream().noneMatch(e -> "STOPPED".equals(e.kind)),
                         "A reported stop is still awaiting review.");
-                int revision = current == null ? history.getFirst().number : current.number;
+                var trackingPlan = current == null ? history.getFirst() : current;
+                boolean condition = "CONDITION".equals(trackingPlan.timing.ruleKind);
+                require(!condition || c.stopReported, "Condition-only plans have no timed reminders.");
+                int revision = trackingPlan.number;
                 require(in.number("version") == revision && in.number("serial") == c.serialNo,
                         "Check the current instructions before confirming.");
-                c.confirmed = revision;
+                c.confirmed = condition ? 0 : revision;
                 c.stopReported = false;
             }
             case "MUTE" -> {
@@ -81,10 +84,17 @@ public class PatientPlans {
                     require(pending == null && "ACTIVE".equals(phase) && history.getLast() == current,
                             "A time proposal requires one active plan with no pending change.");
                     q.effectiveAt = in.time("from",ZoneId.of(c.zone));
+                    require(q.effectiveAt != null && q.effectiveAt.isAfter(now),
+                            "Choose a future start for your proposed schedule.");
                     ProviderPlans.validateTime(c,q.effectiveAt,now);
                     q.proposal = Timing.read(in);
                     require(!"CONDITION".equals(q.proposal.ruleKind) && !"CONDITION".equals(current.timing.ruleKind),
                             "Ask your provider directly about a condition-only plan.");
+                    var proposed = new RxRevision();
+                    proposed.phase = "ACTIVE";
+                    proposed.timing = q.proposal;
+                    proposed.effectiveAt = q.effectiveAt;
+                    Schedule.requireOccurrence(c,proposed);
                 } else if (pending != null) {
                     require("TIMES".equals(pending.intent) && pending.getId().equals(in.optional("replace")),
                             "Confirm replacement of the pending time proposal.");
@@ -154,7 +164,8 @@ public class PatientPlans {
         Instant due = in.time("due", ZoneId.of("UTC"));
         require(due != null && !due.isAfter(now), "Only due occurrences can be reported.");
         var slots = db.window(c,history,due,due.plusSeconds(1),now).slots();
-        require(slots.size() == 1 && slots.getFirst().version() == in.number("version"),
+        require(slots.size() == 1 && slots.getFirst().due().equals(due)
+                        && slots.getFirst().version() == in.number("version"),
                 "That slot does not belong to this plan version.");
         var slot = slots.getFirst();
         var old = slot.report();

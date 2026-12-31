@@ -1,6 +1,8 @@
 package com.group15.health_tracking_system.medication.plan;
 
 import java.time.LocalDate;
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** Role-specific URLs are protected by the existing SecurityConfig plus per-record service checks. */
 @Controller
@@ -85,13 +88,13 @@ public class MedicationController {
 
     @GetMapping("/medications/{id}")
     public String patientChart(@PathVariable long id, @RequestParam(required=false) LocalDate from,
-                               @RequestParam(required=false) LocalDate to, @RequestParam(defaultValue="1") int page, Model model) {
+                               @RequestParam(required=false) LocalDate to, @RequestParam(defaultValue="0") int page, Model model) {
         return chart(id,false,from,to,page,model);
     }
 
     @GetMapping("/provider/medications/{id}")
     public String providerChart(@PathVariable long id, @RequestParam(required=false) LocalDate from,
-                                @RequestParam(required=false) LocalDate to, @RequestParam(defaultValue="1") int page, Model model) {
+                                @RequestParam(required=false) LocalDate to, @RequestParam(defaultValue="0") int page, Model model) {
         return chart(id,true,from,to,page,model);
     }
 
@@ -102,8 +105,17 @@ public class MedicationController {
         var slots = chart.window().slots();
         int perPage = 24;
         int pages = Math.max(1,Math.ceilDiv(slots.size(),perPage));
-        int index = Math.clamp(page,1,pages);
-        model.addAttribute("visibleSlots",slots.subList((index-1)*perPage,Math.min(slots.size(),index*perPage)));
+        // When a day contains many occurrences, land on the most recent due one.
+        int recent = Math.max(1, Math.ceilDiv(chart.counts().due(),perPage));
+        int index = page == 0 ? recent : Math.clamp(page,1,pages);
+        model.addAttribute("recentPage",recent);
+        if (chart.next()!=null)
+            model.addAttribute("nextIn",Duration.between(chart.now(),chart.next().due()).getSeconds());
+        var visibleSlots = slots.subList((index-1)*perPage,Math.min(slots.size(),index*perPage));
+        model.addAttribute("visibleSlots",visibleSlots);
+        model.addAttribute("focusDue",visibleSlots.reversed().stream()
+                .filter(slot -> !slot.future() && slot.report()==null)
+                .map(Schedule.Slot::due).findFirst().orElse(null));
         model.addAttribute("page",index);
         model.addAttribute("pages",pages);
         model.addAttribute("chart",chart);
@@ -113,16 +125,41 @@ public class MedicationController {
     @PostMapping("/medications/{id}")
     public String submit(@PathVariable long id, @RequestParam Map<String,String> fields, RedirectAttributes flash) {
         patients.submit(id,fields);
-        flash.addFlashAttribute("saved","EVENT".equals(fields.get("action"))
-                ? "Report saved. Provider review is not guaranteed. Contact your clinic directly if needed."
-                : "Saved. Your chart is up to date.");
-        if ("DOSE".equals(fields.get("action"))) {
+        String action = fields.get("action");
+        String target = "redirect:/medications/" + id;
+        if ("DOSE".equals(action)) {
+            flash.addFlashAttribute("doseSaved",fields.containsKey("replaces")
+                    ? "Correction saved. The previous report is in the history below."
+                    : "Dose report saved. The counts below include your report.");
             if (fields.getOrDefault("page","").matches("[0-9]{1,6}")) flash.addAttribute("page",fields.get("page"));
-            for (String k : List.of("from","to"))
-                if (fields.containsKey(k) && fields.get(k).matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
-                    flash.addAttribute(k,fields.get(k));
+            // Display parameters never select or modify an occurrence.
+            try {
+                var start = LocalDate.parse(fields.getOrDefault("from",""));
+                var end = LocalDate.parse(fields.getOrDefault("to",""));
+                if (start.getYear()>=1900 && end.getYear()<=9998 && !end.isBefore(start)
+                        && end.isBefore(start.plusDays(31))) {
+                    flash.addAttribute("from",start);
+                    flash.addAttribute("to",end);
+                }
+            } catch (DateTimeParseException ignored) { /* Fall back to today. */ }
+            return target + "#schedule";
         }
-        return "redirect:/medications/" + id;
+        if ("EVENT".equals(action)) {
+            flash.addFlashAttribute("eventSaved","Separate report saved. Scheduled counts are unchanged. "
+                    + "Provider review is not guaranteed. Contact your clinic directly if needed.");
+            return target + "#reports";
+        }
+        flash.addFlashAttribute("saved",switch (action) {
+            case "TRACK" -> "Tracking confirmed. This does not record a dose.";
+            case "MUTE" -> "Reminders muted. Your dose log remains available.";
+            case "MARK_READ" -> "Update marked as read.";
+            case "TIMES", "ASK_STOP" -> "Request sent. Your signed plan stays in effect during review.";
+            case "WITHDRAW" -> "Request withdrawn.";
+            case "REASSIGN" -> "Primary reviewer updated.";
+            case "COVER" -> "Backup reviewer updated.";
+            default -> "Your chart is up to date.";
+        });
+        return target;
     }
 
     @GetMapping("/provider/medications/new/{patient}")
@@ -163,7 +200,14 @@ public class MedicationController {
         PlanInput.require(new PlanInput(fields).optional("draft") != null,
                 "This page predates the update. Check your issued plans and reopen your draft.");
         // The service returns only after committing the order, revision, inbox entry and draft closure.
-        long id = providers.issue(patient,fields);
+        long id;
+        try {
+            id = providers.issue(patient,fields);
+        } catch (PlanInput.StartExpired expired) {
+            flash.addFlashAttribute("validation", expired.getMessage());
+            return "redirect:/provider/medications/new/" + patient + "?draft="
+                    + new PlanInput(fields).number("draft") + "#timing";
+        }
         flash.addFlashAttribute("issuedId",id);
         return "redirect:/provider/medications";
     }
@@ -198,6 +242,14 @@ public class MedicationController {
     @ResponseStatus(HttpStatus.CONFLICT)
     public String retry(Model model) {
         model.addAttribute("problem","The change could not be saved. Reload the latest chart before trying again.");
+        return "medicine/problem";
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public String badParameter(Model model) {
+        model.addAttribute("problem","Check the date, page number or medication link and try again.");
         return "medicine/problem";
     }
 

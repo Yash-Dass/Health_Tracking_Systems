@@ -124,7 +124,10 @@
         <div class="rx-row rx-line">
             <small th:text="|Order ${c.id} · Version ${v.number}|"></small>
             <a th:if="${provider}" class="rx-button" th:href="@{/provider/medications/{id}(id=${c.id})}">Review chart</a>
-            <a th:unless="${provider}" class="rx-button" th:href="@{/medications/{id}(id=${c.id})}">Open chart &amp; log doses</a>
+            <div class="rx-links" th:unless="${provider}">
+                <a th:href="@{/medications/{id}(id=${c.id})}">Open chart</a>
+                <a class="rx-button" th:href="@{/medications/{id}#schedule(id=${c.id})}">Record a dose</a>
+            </div>
         </div>
     </article>
 </th:block>

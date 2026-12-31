@@ -66,7 +66,7 @@ class RxStore {
 
     RxEntry receipt(User actor, PlanInput in, String scope) {
         var old = one(RxEntry.class, "from RxEntry where actor=?1 and commandKey=?2", actor, in.token());
-        if (old != null) PlanInput.require(old.fingerprint.equals(in.fingerprint(scope)),
+        if (old != null) PlanInput.require(in.fingerprint(scope).equals(old.fingerprint),
                 "That form was already submitted with different details. Reload the chart.");
         return old;
     }

@@ -16,8 +16,9 @@
     <div th:unless="${provider}"><div th:replace="~{medicine/parts :: urgent}"></div></div>
     <div th:unless="${provider}" th:attr="data-reminders=@{/medications/reminders}" aria-live="polite"></div>
     <div class="rx-links rx-jump">
-        <a href="#plan">Plan</a><a href="#requests">Requests</a>
-        <a href="#reports">Events</a><a href="#schedule">Dose log</a>
+        <a href="#plan">Plan</a>
+        <a href="#schedule" th:text="${provider?'Dose log':'Record a dose'}"></a>
+        <a href="#requests">Requests</a><a href="#reports">Events</a>
         <a href="#updates" th:text="${x.unread>0 ? 'Updates ('+x.unread+')' : 'Updates'}"></a>
         <a href="#history">History</a>
     </div>
@@ -31,7 +32,7 @@
     <section id="plan" class="rx-panel">
         <div class="rx-row">
             <h2>Prescribed plan</h2>
-            <span class="rx-badge" th:text="${x.tracking ? 'Tracking confirmed' : 'Reminders off'}"></span>
+            <span class="rx-badge" th:text="${chart.conditionOnly ? 'No timed reminders' : (x.tracking ? 'Tracking confirmed' : 'Reminders off')}"></span>
         </div>
         <p th:text="|Assigned provider · ${c.prescriber.fullName}|"></p>
         <p th:if="${c.endAt!=null}" th:text="|Ends before ${@rx.show(c.endAt,c.zone)}|"></p>
@@ -47,11 +48,104 @@
         </p>
 
     </section>
+    <section class="rx-panel" id="schedule" th:with="path=${provider ? '/provider/medications/' + c.id : '/medications/' + c.id}">
+        <div class="rx-row">
+            <h2>Dose log</h2>
+            <span class="rx-badge" th:text="${c.zone}"></span>
+        </div>
+        <div class="rx-saved" role="status" th:if="${doseSaved}" th:text="${doseSaved}"></div>
+        <p class="rx-subtle" th:text="|${c.medicine} · Order ${c.id} · ${chart.from==chart.to ? chart.from : chart.from+' to '+chart.to}|"></p>
+        <p th:if="${chart.conditionOnly and !x.closed}">This is a condition-only plan. It has no automatic dose times.</p>
+        <p th:if="${x.phase=='HELD'}">This plan is on hold. No scheduled times are created during the hold.</p>
+        <p th:if="${x.closed}">This course is closed. Earlier doses and corrections remain available.</p>
+        <p th:if="${x.phase=='SCHEDULED'}" th:text="|This plan starts on ${@rx.show(v.effectiveAt,c.zone)}.|"></p>
+        <div class="rx-timing" th:if="${chart.next!=null}" th:attr="data-next-in=${nextIn}">
+            <span data-upcoming>Next scheduled time</span>
+            <span hidden data-arrived>Scheduled time reached. Refresh to record the outcome.</span>
+            <strong th:text="${chart.next.localTime}"></strong>
+            <a data-refresh-log th:href="@{${path+'#schedule'}(from=${chart.next.day(c.zone)},to=${chart.next.day(c.zone)},page=0)}"
+                th:text="${chart.outside(chart.next)?'Show that day':'Refresh dose log'}"></a>
+        </div>
+        <p th:if="${chart.last!=null and chart.outside(chart.last)}">
+            <a th:href="@{${path+'#schedule'}(from=${chart.last.day(c.zone)},to=${chart.last.day(c.zone)},page=0)}"
+               th:text="|Last due time · ${chart.last.localTime}|"></a>
+        </p>
+        <p th:if="${n.due==0 and !chart.conditionOnly}" th:text="${chart.window.slots.isEmpty() ?
+           'No doses are scheduled in this period.' : 'No dose is due yet in this period. Upcoming doses cannot be marked in advance.'}"></p>
+        <p th:if="${n.due>0 and !provider}">Choose a scheduled time to report Taken, Missed or Skipped. You can log a dose with reminders off.</p>
+        <details class="rx-offslot" th:unless="${provider}" th:open="${n.due==0 or chart.conditionOnly}">
+            <summary th:text="${chart.conditionOnly?'Record a condition-only dose':'Record a dose outside the schedule'}"></summary>
+            <p>Use this for a dose that already happened and has no matching time below. Separate reports stay out of scheduled counts.</p>
+            <form method="post" th:action="@{/medications/{id}(id=${c.id})}" data-separate-dose>
+                <input th:replace="~{medicine/parts :: token}">
+                <input type="hidden" name="action" value="EVENT">
+                <div class="rx-grid">
+                    <label>Report type
+                        <select name="event" required>
+                            <option value="">Choose what happened</option>
+                            <option th:if="${chart.hasConditionPlan()}" value="AS_NEEDED">Condition-only dose taken</option>
+                            <option value="PRIOR">Prior dose or dose without a matching time</option>
+                            <option value="EXTRA">Extra dose</option>
+                            <option value="MISSED">Missed dose, time unknown</option>
+                        </select>
+                    </label>
+                    <label>Actual time if known<input type="datetime-local" name="occurred"></label>
+                </div>
+                <label>Amount and details if known<textarea name="detail" maxlength="700"></textarea></label>
+                <button type="submit">Save separate report</button>
+                <a class="rx-inline" href="#reports">View separate reports</a>
+            </form>
+        </details>
+        <details class="rx-range" th:open="${chart.from!=chart.today or chart.to!=chart.today}">
+            <summary>Change dates · up to 31 days</summary>
+            <form class="rx-period" method="get" th:action="@{${path+'#schedule'}}">
+                <label>From<input name="from" type="date" required th:value="${chart.from}"></label>
+                <label>Through<input name="to" type="date" required th:value="${chart.to}"></label>
+                <button class="rx-secondary">Show period</button>
+                <a th:href="@{${path+'#schedule'}}">Today</a>
+            </form>
+        </details>
+        <p class="rx-warning" th:each="w : ${chart.window.exceptions}" th:text="${w}"></p>
+        <form class="rx-links" method="get" th:if="${pages>1}" th:action="@{${path+'#schedule'}}">
+            <input type="hidden" name="from" th:value="${chart.from}">
+            <input type="hidden" name="to" th:value="${chart.to}">
+            <button th:if="${page>1}" name="page" th:value="${page-1}">Earlier slots</button>
+            <span th:text="|Page ${page} of ${pages}|"></span>
+            <button th:if="${page<pages}" name="page" th:value="${page+1}">Later slots</button>
+            <button th:if="${page!=recentPage and n.due>0}" name="page" th:value="${recentPage}" class="rx-secondary">Latest due</button>
+        </form>
+        <article class="rx-line" th:each="s : ${visibleSlots}" th:attr="data-slot=${s.due}">
+            <div class="rx-row">
+                <strong th:text="|${s.localTime} · v${s.version}|"></strong>
+                <span class="rx-badge" th:text="${s.future ? 'Upcoming' : (s.report==null ? 'No report' : s.report.outcome)}"></span>
+            </div>
+            <p th:if="${s.report!=null}" th:text="|Actual ${@rx.show(s.report.actualAt,c.zone)} · Recorded ${@rx.show(s.report.recorded,c.zone)}|"></p>
+            <div th:replace="~{medicine/forms :: dose(${s})}"></div>
+        </article>
+        <th:block th:if="${n.due>0}">
+        <div class="rx-grid">
+            <div class="rx-metric"><strong th:text="${n.takenRate()}"></strong>Reported taken
+                <small th:text="|${n.taken} of ${n.due} due slots|"></small></div>
+            <div class="rx-metric"><strong th:text="${n.coverage()}"></strong>Reporting coverage
+                <small th:text="|${n.unknown} without a report|"></small></div>
+        </div>
+        <p th:text="|${n.taken} taken · ${n.missed} missed · ${n.skipped} skipped · ${n.unknown} unknown|"></p>
+        </th:block>
+        <details th:unless="${chart.logs.isEmpty()}">
+            <summary>Original reports and corrections in this period</summary>
+            <div class="rx-line" th:each="d : ${chart.logs}">
+                <strong th:text="|${d.localDue} · Entry ${d.sequence} · ${d.outcome}|"></strong>
+                <p th:text="|Actual ${@rx.show(d.actualAt,c.zone)} · Recorded ${@rx.show(d.recorded,c.zone)} by ${d.reporter.fullName}|"></p>
+                <p th:if="${d.replacesId!=null}" th:text="|Replaces #${d.replacesId} · ${d.reason}|"></p>
+            </div>
+        </details>
+    </section>
     <div id="requests">
         <section class="rx-panel" th:if="${q!=null}">
             <div class="rx-row"><h2 th:text="${q.intent=='TIMES' ? 'Proposed time change' : 'Question about stopping'}"></h2>
                 <span class="rx-badge alert">Pending</span></div>
             <p th:text="|Request ${q.id} · Version ${q.baseRevision} · To ${q.recipient.fullName}|"></p>
+            <p th:if="${chart.proposalExpired}" class="rx-warning">The proposed start has passed. The current plan remains in effect. A new start requires a different schedule.</p>
             <strong th:if="${q.proposal!=null}" th:text="|${q.proposal.description} from ${@rx.show(q.effectiveAt,c.zone)}|"></strong>
             <p class="rx-notes" th:text="${q.reason}"></p>
             <p th:text="|Sent ${@rx.show(q.submitted,c.zone)} · Review by ${@rx.show(q.reviewBy,c.zone)}|"></p>
@@ -64,11 +158,12 @@
     </div>
     <th:block th:unless="${provider}"><div th:replace="~{medicine/forms :: patient}"></div></th:block>
     <section class="rx-panel" id="reports">
-        <h2>Separate events and concerns</h2>
+        <div class="rx-saved" role="status" th:if="${eventSaved}" th:text="${eventSaved}"></div>
+        <h2>Separate doses, events and concerns</h2>
         <p th:if="${chart.events.isEmpty()}">No separate reports recorded.</p>
         <article class="rx-line" th:each="e : ${chart.events}">
             <div class="rx-row">
-                <strong th:text="${e.kind}"></strong>
+                <strong th:text="${e.label}"></strong>
                 <span th:if="${e.reviewBy!=null and e.reviewedAt==null}" class="rx-badge alert">Priority follow-up</span>
                 <span th:if="${e.reviewedAt!=null}" th:text="|Reviewed by ${e.reviewedBy.fullName} · Decision ${e.decisionId}|"></span>
             </div>
@@ -77,48 +172,6 @@
         </article>
     </section>
     <th:block th:if="${provider}"><div th:replace="~{medicine/forms :: decision}"></div></th:block>
-    <section class="rx-panel" id="schedule">
-        <h2>Dose log</h2>
-        <p th:text="|Select up to 31 days. All times use ${c.zone}.|"></p>
-        <form class="rx-period" method="get">
-            <label>From<input name="from" type="date" required th:value="${chart.from}"></label>
-            <label>Through<input name="to" type="date" required th:value="${chart.to}"></label>
-            <button class="rx-secondary">Show period</button>
-            <a th:href="${provider} ? @{/provider/medications/{id}(id=${c.id})} : @{/medications/{id}(id=${c.id})}">Today</a>
-        </form>
-        <div class="rx-grid">
-            <div class="rx-metric"><strong th:text="${n.takenRate()}"></strong>Reported taken
-                <small th:text="|${n.taken} of ${n.due} due slots|"></small></div>
-            <div class="rx-metric"><strong th:text="${n.coverage()}"></strong>Reporting coverage
-                <small th:text="|${n.unknown} without a report|"></small></div>
-        </div>
-        <p th:text="|${n.taken} taken · ${n.missed} missed · ${n.skipped} skipped · ${n.unknown} unknown|"></p>
-        <p class="rx-warning" th:each="w : ${chart.window.exceptions}" th:text="${w}"></p>
-        <p th:if="${chart.window.slots.isEmpty()}">No scheduled slots in this period.</p>
-        <form class="rx-links" method="get" th:if="${pages>1}">
-            <input type="hidden" name="from" th:value="${chart.from}">
-            <input type="hidden" name="to" th:value="${chart.to}">
-            <button th:if="${page>1}" name="page" th:value="${page-1}">Earlier slots</button>
-            <span th:text="|Page ${page} of ${pages}|"></span>
-            <button th:if="${page<pages}" name="page" th:value="${page+1}">Later slots</button>
-        </form>
-        <article class="rx-line" th:each="s : ${visibleSlots}">
-            <div class="rx-row">
-                <strong th:text="|${s.localTime} · v${s.version}|"></strong>
-                <span class="rx-badge" th:text="${s.future ? 'Upcoming' : (s.report==null ? 'No report' : s.report.outcome)}"></span>
-            </div>
-            <p th:if="${s.report!=null}" th:text="|Actual ${@rx.show(s.report.actualAt,c.zone)} · Recorded ${@rx.show(s.report.recorded,c.zone)}|"></p>
-            <div th:replace="~{medicine/forms :: dose(${s})}"></div>
-        </article>
-        <details th:unless="${chart.logs.isEmpty()}">
-            <summary>Original reports and corrections in this period</summary>
-            <div class="rx-line" th:each="d : ${chart.logs}">
-                <strong th:text="|${d.localDue} · Entry ${d.sequence} · ${d.outcome}|"></strong>
-                <p th:text="|Actual ${@rx.show(d.actualAt,c.zone)} · Recorded ${@rx.show(d.recorded,c.zone)} by ${d.reporter.fullName}|"></p>
-                <p th:if="${d.replacesId!=null}" th:text="|Replaces #${d.replacesId} · ${d.reason}|"></p>
-            </div>
-        </details>
-    </section>
     <section class="rx-panel" id="updates">
         <h2>Updates</h2>
         <article th:each="u : ${chart.updates}" class="rx-line">

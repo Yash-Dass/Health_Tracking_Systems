@@ -16,7 +16,7 @@
     border-radius: 18px;
     box-shadow: 0 6px 18px rgba(22, 48, 51, .04);
 }
-.rx-page .rx .rx-panel form:not(.rx-panel) {
+.rx-page .rx .rx-panel form:not(.rx-panel), .rx-page .rx #schedule form {
     padding: 0;
     border: 0;
     box-shadow: none;
@@ -65,7 +65,7 @@
 .rx button, .rx a.rx-button { padding: 11px 17px; font-size: 14px; font-weight: 600; border-radius: 10px; color: white; background: #096768; }
 .rx button:hover, .rx a.rx-button:hover { background: #064849; color: white; }
 .rx button.rx-secondary { background: white; color: #075456; border: 1px solid #aac9c8; }
-.rx button.rx-secondary:hover:hover { background: var(--ht-teal-light); }
+.rx button.rx-secondary:hover { background: var(--ht-teal-light); }
 .rx .rx-list-head { margin-top: 24px; }
 .rx .rx-list-head h2 { margin: 0; }
 .rx .rx-filters a { padding: 8px 14px; border: 1px solid #aac9c8; border-radius: 10px; font-size: 14px; color: #075456; background: white; }
@@ -82,3 +82,20 @@
     .rx .rx-panel { padding: 16px; }
     .rx-page .rx { font-size: 14px; }
 }
+
+.rx .rx-timing { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 14px;
+    padding:14px 16px; background:#eff7f6; color:#164745; border-radius:12px; }
+.rx .rx-timing a { margin-left:auto; }
+.rx .rx-subtle { font-size:14px; color:var(--ht-secondary); }
+.rx .rx-panel .rx-dose-form, .rx .rx-panel .rx-offslot {
+    padding:12px 16px; border:1px solid #badad6; border-radius:12px; background:#f5fbfa;
+}
+.rx .rx-dose-form summary, .rx .rx-offslot summary { color:#075852; font-size:16px; }
+.rx .rx-inline { display:inline-block; margin:8px; }
+.rx .rx-panel .rx-range { padding-top:8px; }
+.rx button.rx-clear { font-size:13px; margin-top:8px; padding:7px 12px; }
+.rx [data-edit-alert] { scroll-margin-top:96px; }
+.rx [data-slot] { scroll-margin-top:84px; }
+.rx [data-slot] small { font-weight:400; }
+.rx .rx-warning a { text-decoration:underline; }
+.rx a:focus-visible, .rx summary:focus-visible, .rx button:focus-visible { outline:3px solid #198881; outline-offset:3px; }

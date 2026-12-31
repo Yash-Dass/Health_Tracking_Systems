@@ -35,7 +35,23 @@ public class MedicationViews {
                             List<RxDraft> drafts, User selectedPatient, boolean hasIssuance) {}
     public record Chart(Card card, List<RxRevision> history, List<RxRequest> requests, List<RxConcern> events,
                         List<RxEntry> updates, List<User> choices, List<RxDose> logs, Schedule.Window window,
-                        Schedule.Counts counts, LocalDate from, LocalDate to, LocalDate today) {}
+                        Schedule.Counts counts, LocalDate from, LocalDate to, LocalDate today,
+                        Instant now, Schedule.Slot next, Schedule.Slot last) {
+        public boolean isProposalExpired() {
+            var q = card.pending();
+            return q != null && "TIMES".equals(q.intent) && q.effectiveAt.isBefore(now);
+        }
+        public boolean isConditionOnly() {
+            return card.version().timing != null && "CONDITION".equals(card.version().timing.ruleKind);
+        }
+        public boolean hasConditionPlan() {
+            return history.stream().anyMatch(r -> r.timing != null && "CONDITION".equals(r.timing.ruleKind));
+        }
+        public boolean outside(Schedule.Slot slot) {
+            var date = slot.day(card.course().zone);
+            return date.isBefore(from) || date.isAfter(to);
+        }
+    }
     public record Archive(List<Medication> medicines, List<MedicationSchedule> schedules, List<DoseRecord> doses) {}
     public record Editor(User patient, RxDraft draft, Map<String,String> fields, List<RxOrder> prior) {}
 
@@ -124,7 +140,7 @@ public class MedicationViews {
                 db.list(RxConcern.class,"from RxConcern where course=?1 order by id desc",c),
                 db.list(RxEntry.class,"from RxEntry where course=?1 and patientUpdate=true order by id desc",c),
                 provider ? List.of() : access.alternatives(c.patient),logs,win,Schedule.counts(win.slots()),
-                start,end,today);
+                start,end,today,now,Schedule.nearest(c,versions,now,true),Schedule.nearest(c,versions,now,false));
     }
 
     public Editor editor(long id, Long draftId) {

@@ -5,13 +5,13 @@
     <section class="rx-panel" id="actions">
         <h2>Tracking and requests</h2>
         <p>Tracking controls in-app reminders. It never records a dose or changes a prescription.</p>
-        <form th:if="${x.phase=='SCHEDULED' or x.phase=='ACTIVE'}" method="post" th:action="@{/medications/{id}(id=${c.id})}">
+        <form th:if="${(x.phase=='SCHEDULED' or x.phase=='ACTIVE') and (!chart.conditionOnly or c.stopReported)}" method="post" th:action="@{/medications/{id}(id=${c.id})}">
             <input th:replace="~{medicine/parts :: token}">
             <input type="hidden" name="serial" th:value="${c.serialNo}">
             <input type="hidden" name="version" th:value="${v.number}">
             <button th:if="${x.tracking}" name="action" value="MUTE" class="rx-secondary">Mute reminders</button>
             <button th:unless="${x.tracking or (c.stopReported and x.flags>0)}" name="action" value="TRACK"
-                    th:text="|Confirm tracking for version ${v.number}|"></button>
+                    th:text="${chart.conditionOnly} ? 'Acknowledge reviewed plan' : |Confirm tracking for version ${v.number}|"></button>
         </form>
         <th:block th:if="${!x.closed and x.connected and !c.stopReported}">
             <details th:if="${q==null and x.queued==null and x.phase=='ACTIVE' and v.timing.ruleKind!='CONDITION'}">
@@ -49,17 +49,17 @@
                 <button name="action" value="EVENT">Save report and flag follow-up</button>
             </form>
         </details>
-        <details>
-            <summary>Record a separate event or concern</summary>
+        <details id="concerns">
+            <summary>Report symptoms or a separate event</summary>
             <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
                 <input th:replace="~{medicine/parts :: token}">
-                <p>For a known scheduled dose, use the slot below. Separate events stay outside the scheduled counts.</p>
+                <p>For a known scheduled dose, use the dose log above. Separate events stay outside the scheduled counts.</p>
                 <div class="rx-grid">
                     <label>What happened?
                         <select name="event" required>
                             <option value="">Select event</option><option value="EXTRA">Extra dose</option>
                             <option value="SYMPTOMS">Symptoms</option><option value="MISSED">Missed dose, slot unknown</option>
-                            <option value="PRIOR">Prior dose</option><option value="AS_NEEDED">Condition-only dose</option>
+                            <option value="PRIOR">Prior dose</option><option th:if="${chart.hasConditionPlan()}" value="AS_NEEDED">Condition-only dose</option>
                         </select>
                     </label>
                     <label>Actual time if known<input type="datetime-local" name="occurred"></label>
@@ -105,7 +105,7 @@
                 <option th:if="${x.closed}" value="FOLLOW_UP">Record follow-up only</option>
                 <th:block th:unless="${x.closed}">
                     <option th:if="${q!=null or x.flags>0}" value="KEEP">Keep current plan</option>
-                    <option th:if="${q!=null and q.intent=='TIMES' and x.phase=='ACTIVE' and x.queued==null}" value="ACCEPT">Accept exact proposed times</option>
+                    <option th:if="${q!=null and q.intent=='TIMES' and x.phase=='ACTIVE' and x.queued==null and !chart.proposalExpired}" value="ACCEPT">Accept exact proposed times</option>
                     <option th:if="${x.phase=='ACTIVE' and x.queued==null}" value="REPLACE">Issue a replacement schedule</option>
                     <option th:if="${x.phase=='ACTIVE'}" value="HOLD">Hold now</option>
                     <option th:if="${x.phase=='HELD' and x.queued==null and q==null}" value="RESUME">Resume with a new schedule</option>
@@ -127,10 +127,12 @@
         <button>Sign decision and notify patient</button>
     </form>
 </section>
-<details th:fragment="dose(s)" th:if="${!provider and !s.future}">
+<details th:fragment="dose(s)" th:if="${!provider and !s.future}" class="rx-dose-form"
+         th:open="${s.report==null and s.due==focusDue}">
     <summary th:text="${s.report==null ? 'Log dose' : 'Correct report'}"></summary>
     <form method="post" th:action="@{/medications/{id}(id=${c.id})}">
         <input th:replace="~{medicine/parts :: token}">
+        <input type="hidden" name="action" value="DOSE">
         <input type="hidden" name="due" th:value="${@rx.utc(s.due)}">
         <input type="hidden" name="from" th:value="${chart.from}">
         <input type="hidden" name="to" th:value="${chart.to}">
@@ -141,10 +143,11 @@
             <label>Outcome<select required name="outcome"><option value="">Choose</option>
                 <option value="TAKEN">Taken</option><option value="SKIPPED">Skipped</option><option value="MISSED">Missed</option>
             </select></label>
-            <label>Time taken if known<input name="actual" type="datetime-local"></label>
+            <label data-actual>Time taken if known<input name="actual" type="datetime-local">
+                <small>Optional. Use the time zone shown in the dose log.</small></label>
         </div>
         <label th:if="${s.report!=null}">Correction reason<input name="reason" maxlength="700" required></label>
-        <button>Save report</button>
+        <button type="submit" th:text="${s.report==null ? 'Save report' : 'Save correction'}"></button>
     </form>
 </details>
 </body>
