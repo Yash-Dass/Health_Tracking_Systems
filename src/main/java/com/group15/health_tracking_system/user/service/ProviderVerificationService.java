@@ -10,7 +10,11 @@ import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import com.group15.health_tracking_system.user.entity.User;
+import com.group15.health_tracking_system.user.entity.Role;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -29,139 +33,56 @@ public class ProviderVerificationService {
 
     private final ProviderVerificationRepository repository;
 
-    private static final String UPLOAD_DIRECTORY =
-            "uploads/provider-licenses";
+    private final Path uploadDirectory;
 
     public ProviderVerificationService(
             MedicationAccess medicationAccess,
-            ProviderVerificationRepository repository) {
-
+            ProviderVerificationRepository repository,
+            @Value("${app.licence.directory:uploads/provider-licenses}") String directory) {
         this.medicationAccess = medicationAccess;
         this.repository = repository;
+        this.uploadDirectory = Path.of(directory).toAbsolutePath().normalize();
     }
 
-    /*
-     * Upload or replace a provider licence.
-     */
     @Transactional
-    public ProviderVerification uploadLicence(
-            com.group15.health_tracking_system.user.entity.User provider,
-            MultipartFile file) {
+    public ProviderVerification uploadLicence(User provider, MultipartFile file) {
+        return storeLicence(provider, LicenceUpload.check(Role.PROVIDER, file));
+    }
 
-        if (provider == null
-                || provider.getId() == null) {
-
-            throw new IllegalArgumentException(
-                    "A valid provider account is required.");
+    @Transactional
+    ProviderVerification storeLicence(User provider, LicenceUpload upload) {
+        if (provider == null || provider.getId() == null || provider.getRole() != Role.PROVIDER) {
+            throw new IllegalArgumentException("A valid provider account is required.");
         }
+        ProviderVerification verification = repository.findByProvider_Id(provider.getId())
+                .orElseGet(ProviderVerification::new);
+        String previous = verification.getFilePath();
+        Path file = uploadDirectory.resolve("provider_" + provider.getId() + "_" + UUID.randomUUID()
+                + upload.extension());
 
-        if (file == null
-                || file.isEmpty()) {
-
-            throw new IllegalArgumentException(
-                    "Please select a licence file to upload.");
-        }
-
-        validateFile(file);
-
-        try {
-
-            Path uploadPath =
-                    Paths.get(
-                            UPLOAD_DIRECTORY);
-
-            Files.createDirectories(
-                    uploadPath);
-
-            String originalFileName =
-                    file.getOriginalFilename();
-
-            String extension =
-                    getExtension(
-                            originalFileName);
-
-            String safeFileName =
-                    "provider_"
-                            + provider.getId()
-                            + "_"
-                            + UUID.randomUUID()
-                            + extension;
-
-            Path destination =
-                    uploadPath.resolve(
-                            safeFileName);
-
-            Files.copy(
-                    file.getInputStream(),
-                    destination,
-                    StandardCopyOption.REPLACE_EXISTING);
-
-            ProviderVerification verification =
-                    repository
-                            .findByProvider_Id(
-                                    provider.getId())
-                            .orElseGet(
-                                    ProviderVerification::new);
-
-            /*
-             * If replacing an old licence,
-             * remove the old physical file.
-             */
-            if (verification.getId() != null
-                    && verification.getFilePath() != null
-                    && !verification.getFilePath().isBlank()) {
-
-                deleteOldFile(
-                        verification.getFilePath());
+        // The filesystem is outside the database transaction. Keep the old file until commit.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) deleteOldFile(file.toString());
+                if (status == STATUS_COMMITTED && previous != null && !previous.isBlank()) deleteOldFile(previous);
             }
-
-            verification.setProvider(
-                    provider);
-
-            verification.setOriginalFileName(
-                    originalFileName);
-
-            String contentType =
-                    file.getContentType();
-
-            if (contentType == null
-                    || contentType.isBlank()) {
-
-                contentType =
-                        "application/octet-stream";
-            }
-
-            verification.setFileType(
-                    contentType);
-
-            verification.setFilePath(
-                    destination
-                            .toAbsolutePath()
-                            .toString());
-
-            /*
-             * Every new or replacement licence
-             * must be reviewed by an administrator.
-             */
-            verification.setStatus(
-                    VerificationStatus.PENDING);
-
-            verification.setAdminNote(
-                    null);
-
-            verification.setVerifiedAt(
-                    null);
-
-            medicationAccess.providerSuspended(provider);
-            return repository.save(
-                    verification);
-
-        } catch (IOException exception) {
-
-            throw new IllegalStateException(
-                    "The licence file could not be saved.",
-                    exception);
+        });
+        try (var in = upload.file().getInputStream()) {
+            Files.createDirectories(uploadDirectory);
+            Files.copy(in, file);
+        } catch (IOException failure) {
+            throw new IllegalStateException("The licence file could not be saved.", failure);
         }
+        verification.setProvider(provider);
+        verification.setOriginalFileName(upload.originalName());
+        verification.setFileType(upload.contentType());
+        verification.setFilePath(file.toString());
+        verification.setStatus(VerificationStatus.PENDING);
+        verification.setAdminNote(null);
+        verification.setVerifiedAt(null);
+        medicationAccess.providerSuspended(provider);
+        return repository.save(verification);
     }
 
     /*
@@ -296,63 +217,6 @@ public class ProviderVerificationService {
 
         return repository.save(
                 verification);
-    }
-
-    /*
-     * Validate supported licence files.
-     */
-    private void validateFile(
-            MultipartFile file) {
-
-        String originalFileName =
-                file.getOriginalFilename();
-
-        if (originalFileName == null
-                || originalFileName.isBlank()) {
-
-            throw new IllegalArgumentException(
-                    "The uploaded file must have a file name.");
-        }
-
-        String extension =
-                getExtension(
-                        originalFileName)
-                        .toLowerCase();
-
-        boolean validExtension =
-                extension.equals(".pdf")
-                        || extension.equals(".jpg")
-                        || extension.equals(".jpeg")
-                        || extension.equals(".png");
-
-        if (!validExtension) {
-
-            throw new IllegalArgumentException(
-                    "Only PDF, JPG, JPEG and PNG licence files are allowed.");
-        }
-
-        long maximumSize =
-                10L * 1024L * 1024L;
-
-        if (file.getSize() > maximumSize) {
-
-            throw new IllegalArgumentException(
-                    "Licence file must not exceed 10 MB.");
-        }
-    }
-
-    private String getExtension(
-            String fileName) {
-
-        int dotIndex =
-                fileName.lastIndexOf('.');
-
-        if (dotIndex < 0) {
-            return "";
-        }
-
-        return fileName.substring(
-                dotIndex);
     }
 
     private String cleanNote(

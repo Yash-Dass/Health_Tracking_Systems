@@ -6,7 +6,7 @@ import com.group15.health_tracking_system.user.entity.Role;
 import com.group15.health_tracking_system.user.entity.User;
 import com.group15.health_tracking_system.user.repository.UserRepository;
 
-import java.util.Locale;
+import org.springframework.web.multipart.MultipartFile;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,75 +20,39 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public UserService(
-            UserRepository userRepository,
-            PasswordEncoder passwordEncoder) {
+    private final RegistrationRules rules;
+    private final RegistrationMail mail;
+    private final ProviderVerificationService licences;
 
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+                       RegistrationRules rules, RegistrationMail mail, ProviderVerificationService licences) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.rules = rules;
+        this.mail = mail;
+        this.licences = licences;
     }
 
-    /*
-     * Registers a Patient or Healthcare Provider account.
-     *
-     * Administrator accounts cannot be created through public registration.
-     *
-     * Provider access is controlled by verification status,
-     * not by disabling the user account.
-     */
     @Transactional
-    public User register(
-            RegistrationRequest request) {
+    public User register(RegistrationRequest request) {
+        return register(request, null);
+    }
 
-        if (request.getRole() == null
-                || request.getRole() == Role.ADMIN) {
-
-            throw new IllegalArgumentException(
-                    "Only patient and healthcare provider accounts can self-register"
-            );
+    @Transactional
+    public User register(RegistrationRequest request, MultipartFile licence) {
+        rules.validate(request);
+        String email = request.getEmail();
+        if (!mail.matches(email)) throw new RegistrationMail.VerificationRequired();
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new DuplicateResourceException("This email is already registered. Please sign in.");
         }
-
-        if (!request.getPassword()
-                .equals(request.getConfirmPassword())) {
-
-            throw new IllegalArgumentException(
-                    "Passwords do not match"
-            );
-        }
-
-        String normalizedEmail =
-                normalizeEmail(
-                        request.getEmail());
-
-        if (userRepository
-                .existsByEmailIgnoreCase(
-                        normalizedEmail)) {
-
-            throw new DuplicateResourceException(
-                    "An account with this email already exists"
-            );
-        }
-
-        User user =
-                new User(
-                        request.getFirstName().trim(),
-                        request.getLastName().trim(),
-                        normalizedEmail,
-                        passwordEncoder.encode(
-                                request.getPassword()),
-                        request.getRole()
-                );
-
-        /*
-         * Both patients and providers can authenticate.
-         *
-         * Providers will still be restricted from provider
-         * features until their licence is verified.
-         */
-        user.setEnabled(true);
-
-        return userRepository.save(
-                user);
+        LicenceUpload upload = LicenceUpload.check(request.getRole(), licence);
+        mail.consume(email);
+        User user = userRepository.saveAndFlush(new User(
+                request.getFirstName().strip(), request.getLastName().strip(),
+                email, passwordEncoder.encode(request.getPassword()), request.getRole()));
+        if (upload != null) licences.storeLicence(user, upload);
+        return user;
     }
 
     /*
@@ -120,26 +84,10 @@ public class UserService {
             );
         }
 
-        if (email == null
-                || email.isBlank()) {
-
-            throw new IllegalArgumentException(
-                    "Administrator email is required"
-            );
-        }
-
-        if (rawPassword == null
-                || rawPassword.length() < 8
-                || rawPassword.length() > 72) {
-
-            throw new IllegalArgumentException(
-                    "Administrator password must be between 8 and 72 characters"
-            );
-        }
-
-        String normalizedEmail =
-                normalizeEmail(
-                        email);
+        String normalizedEmail = rules.validEmail(email);
+        if (normalizedEmail == null) throw new IllegalArgumentException("Enter a valid administrator email.");
+        String error = RegistrationRules.passwordError(rawPassword, normalizedEmail);
+        if (error != null) throw new IllegalArgumentException(error);
 
         if (userRepository
                 .existsByEmailIgnoreCase(
@@ -164,17 +112,5 @@ public class UserService {
 
         return userRepository.save(
                 administrator);
-    }
-
-    /*
-     * Normalizes email addresses so identity comparisons are consistent.
-     */
-    private String normalizeEmail(
-            String email) {
-
-        return email
-                .trim()
-                .toLowerCase(
-                        Locale.ROOT);
     }
 }

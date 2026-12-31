@@ -35,6 +35,10 @@
     <p>Sign in to manage your health records, messages and care connections.</p>
 </div>
 
+<p th:if="${param.verificationPending}">
+    Account created. You can sign in to check your licence review status.
+</p>
+
 <p th:if="${param.registered}">
     Your account is ready. Sign in to continue.
 </p>

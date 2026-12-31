@@ -1,0 +1,1 @@
+org.springframework.context.ApplicationContextInitializer=com.group15.health_tracking_system.TestDatabaseGuard

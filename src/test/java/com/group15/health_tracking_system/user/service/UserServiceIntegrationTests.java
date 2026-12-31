@@ -38,10 +38,10 @@ class UserServiceIntegrationTests {
 
         assertEquals("patient.one@example.com", saved.getEmail());
         assertEquals(Role.PATIENT, saved.getRole());
-        assertNotEquals("password123", saved.getPasswordHash());
+        assertNotEquals("frost maple dune bridge", saved.getPasswordHash());
         assertTrue(
                 passwordEncoder.matches(
-                        "password123",
+                        "frost maple dune bridge",
                         saved.getPasswordHash()
                 )
         );
@@ -83,8 +83,8 @@ class UserServiceIntegrationTests {
         request.setFirstName("Test");
         request.setLastName("User");
         request.setEmail(email);
-        request.setPassword("password123");
-        request.setConfirmPassword("password123");
+        request.setPassword("frost maple dune bridge");
+        request.setConfirmPassword("frost maple dune bridge");
         request.setRole(role);
 
         return request;

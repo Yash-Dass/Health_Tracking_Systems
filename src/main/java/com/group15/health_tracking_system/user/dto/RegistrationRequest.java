@@ -4,6 +4,7 @@ import com.group15.health_tracking_system.user.entity.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.util.Locale;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -21,12 +22,13 @@ public class RegistrationRequest {
     private String lastName;
 
     @NotBlank(message = "Email is required")
-    @Email(message = "Enter a valid email address")
+    // Public internet addresses. Jakarta validates local-part rules and domain lengths.
+    @Email(regexp = "[A-Za-z0-9.!#$%&'*+/=?^_{}|~-]+@(?:[a-z0-9-]+\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]+)",
+           message = "Enter an email address like name@example.com.")
     @Size(max = 150, message = "Email must be 150 characters or fewer")
     private String email;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
     private String password;
 
     @NotBlank(message = "Please confirm your password")
@@ -56,7 +58,7 @@ public class RegistrationRequest {
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = email == null ? null : email.strip().toLowerCase(Locale.ROOT);
     }
 
     public String getPassword() {
