@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{medicine/parts :: head}"></head>
+<body class="healthtrack-ui healthtrack-app-layout rx-page">
+<div th:replace="~{fragments/navigation :: navigation('medication', 'Medication management')}"></div>
+<main class="healthtrack-page-shell">
+<div class="rx">
+<div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
+<a th:href="@{/provider/medications}">← Medication plans</a>
+<h1>Review plan</h1>
+<div class="rx-warning" role="status"><strong>Step 2 of 2 · Private draft saved.</strong>
+    This plan has not been issued. Select <strong>Issue plan and notify patient</strong> to finish.</div>
+<div class="rx-panel" th:with="c=${review.course},v=${review.version}">
+    <div class="rx-label" th:text="|${c.patient.fullName} · P-${c.patient.id}|"></div>
+    <h2 th:text="${c.medicine}"></h2>
+    <div th:replace="~{medicine/parts :: version(${v},${c})}"></div>
+    <p th:if="${#strings.isEmpty(edit.fields['from'])}">The exact effective time will be set when you issue this plan.</p>
+    <p th:if="${c.endAt!=null}" th:text="|Ends before ${@rx.show(c.endAt,c.zone)}|"></p>
+    <h3 th:if="${v.timing.ruleKind!='CONDITION'}">First scheduled times</h3>
+    <p th:if="${v.timing.ruleKind=='CONDITION'}">This plan has no timed doses or automatic reminders. The patient can record each dose separately.</p>
+    <p th:if="${v.timing.ruleKind=='INTERVAL' and #strings.isEmpty(edit.fields['from'])}">These times are a preview. The first dose slot will appear as soon as you issue the plan.</p>
+    <p th:each="s : ${review.upcoming}" th:text="${s.localTime}"></p>
+    <p class="rx-warning" th:each="warning : ${review.exceptions}" th:text="${warning}"></p>
+    <form th:action="@{/provider/medications/issue/{id}(id=${c.patient.id})}" method="post">
+        <input th:replace="~{medicine/parts :: token}">
+        <input type="hidden" name="draft" th:value="${edit.draft.id}">
+        <input type="hidden" name="draftVersion" th:value="${edit.draft.lockVersion}">
+        <label th:if="${review.overlap}" class="rx-warning"><input type="checkbox" name="overlap" value="yes" required>
+            I reviewed an overlapping course with the same medication name.</label>
+        <p>Check the patient's current medicines. The overlap check only compares exact names.</p>
+        <div class="rx-links">
+            <button type="submit">Issue plan and notify patient</button>
+            <a th:href="@{/provider/medications/new/{id}(id=${c.patient.id},draft=${edit.draft.id})}">Edit details</a>
+            <a th:href="@{/provider/medications}">Leave as draft</a>
+        </div>
+    </form>
+</div>
+</div>
+</main>
+</body>
+</html>

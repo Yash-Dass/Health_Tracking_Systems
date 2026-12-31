@@ -47,6 +47,10 @@
     You have been signed out safely.
 </p>
 
+<p><small>Possible overdose or severe symptoms? Get emergency help now. Do not wait to sign in.
+    <a th:if="${!@rx.emergency().isEmpty()}" th:href="|tel:${@rx.emergency()}|" th:text="|Call ${@rx.emergency()}|"></a>
+</small></p>
+
 <form th:action="@{/login}" method="post">
 
     <div>

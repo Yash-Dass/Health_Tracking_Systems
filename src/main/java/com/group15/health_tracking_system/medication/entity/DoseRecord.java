@@ -7,6 +7,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
+/** Original patient-entered data, retained only for historical display. */
+@org.hibernate.annotations.Immutable
 @Entity
 @Table(
         name = "dose_records",

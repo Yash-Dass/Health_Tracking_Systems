@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{medicine/parts :: head}"></head>
+<body class="healthtrack-ui healthtrack-app-layout rx-page">
+<div th:replace="~{fragments/navigation :: navigation('medication', 'Medication management')}"></div>
+<main class="healthtrack-page-shell">
+<div class="rx">
+<div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
+<a th:href="@{/medications}">← My medications</a>
+<h1>Previous records</h1>
+<p>Read-only entries from the earlier system. These have no verified prescriber or reliable time zone.
+    Review them with your provider. They do not generate reminders or count toward new plans.</p>
+<section class="rx-panel">
+    <h2>Medications</h2>
+    <p th:if="${archive.medicines.isEmpty()}">No previous medications.</p>
+    <div class="rx-line" th:each="m : ${archive.medicines}">
+        <strong th:text="|#${m.id} · ${m.medicationName} · ${m.dosage}|"></strong>
+        <p th:text="${m.instructions}"></p>
+    </div>
+</section>
+<section class="rx-panel">
+    <h2>Original schedules</h2>
+    <p th:each="s : ${archive.schedules}" th:text="|#${s.id} · ${s.medication.medicationName} · ${s.scheduledTime} every ${s.intervalHours} hours · ${s.startDate} – ${s.endDate ?: 'Open'}|"></p>
+</section>
+<section class="rx-panel">
+    <h2>Original dose reports</h2>
+    <p>The previous application sometimes stored entry time as time taken. Treat recorded times as unverified.</p>
+    <div th:each="d : ${archive.doses}" class="rx-line">
+        <strong th:text="|#${d.id} · ${d.medication.medicationName} · ${d.status}|"></strong>
+        <p th:text="|${d.doseDate} · ${d.scheduledTime} · Stored time ${d.actualTakenAt ?: 'Unknown'}|"></p>
+        <small th:text="${d.schedule==null ? 'Unlinked report' : 'Schedule #'+d.schedule.id}"></small>
+    </div>
+</section>
+</div>
+</main>
+</body>
+</html>

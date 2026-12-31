@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{medicine/parts :: head}"></head>
+<body class="healthtrack-ui healthtrack-app-layout rx-page">
+<div th:replace="~{fragments/navigation :: navigation('medication', 'Medication management')}"></div>
+<main class="healthtrack-page-shell">
+<div class="rx">
+<div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
+<a th:href="@{/provider/medications}">← Medication plans</a>
+<h1 th:text="${edit.draft==null ? 'New medication plan' : 'Edit private draft'}"></h1>
+<p class="rx-warning" th:if="${validation}" role="alert" tabindex="-1" data-edit-alert><strong>Draft saved. </strong><span th:text="${validation}"></span> <a href="#timing">Check schedule</a></p>
+<p>Step 1 of 2 · Review saves a private draft. The patient sees it only after you issue it.</p>
+<p th:text="|${edit.patient.fullName} · P-${edit.patient.id}|"></p>
+<form class="rx-panel" th:action="@{/provider/medications/new/{id}(id=${edit.patient.id})}" method="post" th:with="f=${edit.fields}">
+    <input th:replace="~{medicine/parts :: token}">
+    <th:block th:if="${edit.draft != null}">
+        <input type="hidden" name="draft" th:value="${edit.draft.id}">
+        <input type="hidden" name="draftVersion" th:value="${edit.draft.lockVersion}">
+    </th:block>
+    <h2>Medication details</h2>
+    <div class="rx-grid">
+        <label>Medication and form<input name="medicine" th:value="${f['medicine']}" maxlength="150" required></label>
+        <label>Dose and unit<input name="dose" th:value="${f['dose']}" maxlength="120" required></label>
+        <label>Route<input name="route" th:value="${f['route']}" maxlength="100" required></label>
+        <label>Named time zone<input name="zone" th:value="${f['zone']}" maxlength="64" required></label>
+    </div>
+    <h2 id="timing">Schedule</h2>
+    <p>Choose how the app calculates doses. Text in the instructions never sets the times.</p>
+    <div th:replace="~{medicine/parts :: rule(${f},false)}"></div>
+    <div class="rx-grid">
+        <label>Ends before (optional)<input type="datetime-local" name="end" th:value="${f['end']}"></label>
+        <label th:unless="${edit.prior.isEmpty()}">Previous course (optional)
+            <select name="previous"><option value="">Separate course</option>
+                <option th:each="p : ${edit.prior}" th:value="${p.id}" th:text="|${p.medicine} · ${p.id}|"
+                        th:selected="${f['previous']==p.id.toString()}"></option>
+            </select>
+        </label>
+    </div>
+    <label>Instructions for the patient<textarea name="instructions" maxlength="1000" required th:text="${f['instructions']}"></textarea></label>
+    <p class="rx-warning" th:if="${validation}" data-edit-warning th:text="${validation}"></p>
+    <div class="rx-links">
+        <button name="mode" value="preview">Save and review →</button>
+        <button class="rx-secondary" formnovalidate name="mode" value="draft">Save private draft</button>
+    </div>
+</form>
+</div>
+</main>
+</body>
+</html>

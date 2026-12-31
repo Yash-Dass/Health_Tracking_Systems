@@ -89,6 +89,12 @@
                     <span>My patients</span>
                 </a>
 
+                <a sec:authorize="hasRole('PROVIDER')" th:href="@{/provider/medications}"
+                   th:classappend="${activeSection == 'medication'} ? ' is-active' : ''">
+                    <img th:src="@{/provider-access/assets/shield-check.svg}" alt="">
+                    <span>Medications</span>
+                </a>
+
                 <a sec:authorize="hasRole('PROVIDER')"
                    href="/provider/appointments"
                    th:href="@{/provider/appointments}"

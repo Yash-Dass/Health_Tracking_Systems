@@ -4,9 +4,9 @@ import com.group15.health_tracking_system.common.model.BaseEntity;
 import com.group15.health_tracking_system.user.entity.User;
 import jakarta.persistence.*;
 
-import java.util.ArrayList;
-import java.util.List;
 
+/** Original patient-entered data, retained only for historical display. */
+@org.hibernate.annotations.Immutable
 @Entity
 @Table(name = "medications")
 public class Medication extends BaseEntity {
@@ -38,33 +38,6 @@ public class Medication extends BaseEntity {
             nullable = false
     )
     private User user;
-
-    /*
-     * A medication can have multiple scheduled times.
-     *
-     * Example:
-     * Panadol
-     * 08:00
-     * 20:00
-     */
-    @OneToMany(
-            mappedBy = "medication",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
-    private List<MedicationSchedule> schedules =
-            new ArrayList<>();
-
-    /*
-     * Dose history belonging to this medication.
-     */
-    @OneToMany(
-            mappedBy = "medication",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
-    private List<DoseRecord> doseRecords =
-            new ArrayList<>();
 
     public Medication() {
     }
@@ -119,47 +92,5 @@ public class Medication extends BaseEntity {
             User user) {
 
         this.user = user;
-    }
-
-    public List<MedicationSchedule> getSchedules() {
-        return schedules;
-    }
-
-    public void setSchedules(
-            List<MedicationSchedule> schedules) {
-
-        this.schedules = schedules;
-    }
-
-    public List<DoseRecord> getDoseRecords() {
-        return doseRecords;
-    }
-
-    public void setDoseRecords(
-            List<DoseRecord> doseRecords) {
-
-        this.doseRecords = doseRecords;
-    }
-
-    /*
-     * Helper method for safely attaching a schedule
-     * to this medication.
-     */
-    public void addSchedule(
-            MedicationSchedule schedule) {
-
-        schedules.add(schedule);
-        schedule.setMedication(this);
-    }
-
-    /*
-     * Helper method for safely attaching a dose record
-     * to this medication.
-     */
-    public void addDoseRecord(
-            DoseRecord doseRecord) {
-
-        doseRecords.add(doseRecord);
-        doseRecord.setMedication(this);
     }
 }

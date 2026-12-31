@@ -1,5 +1,6 @@
 package com.group15.health_tracking_system.user.service;
 
+import com.group15.health_tracking_system.medication.plan.MedicationAccess;
 import com.group15.health_tracking_system.user.entity.Role;
 import com.group15.health_tracking_system.user.entity.User;
 import com.group15.health_tracking_system.user.repository.UserRepository;
@@ -11,11 +12,15 @@ import org.springframework.stereotype.Service;
 @Service
 public class AdminService {
 
+    private final MedicationAccess medicationAccess;
+
     private final UserRepository userRepository;
 
     public AdminService(
+            MedicationAccess medicationAccess,
             UserRepository userRepository) {
 
+        this.medicationAccess = medicationAccess;
         this.userRepository =
                 userRepository;
     }
@@ -80,6 +85,7 @@ public class AdminService {
     /*
      * Disable user account.
      */
+    @org.springframework.transaction.annotation.Transactional
     public User disableUser(
             Long id) {
 
@@ -88,6 +94,7 @@ public class AdminService {
 
         user.setEnabled(
                 false);
+        medicationAccess.providerSuspended(user);
 
         return userRepository.save(
                 user);

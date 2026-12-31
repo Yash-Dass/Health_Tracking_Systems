@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{medicine/parts :: head}"></head>
+<body class="healthtrack-ui healthtrack-app-layout rx-page">
+<div th:replace="~{fragments/navigation :: navigation('medication', 'Medication management')}"></div>
+<main class="healthtrack-page-shell">
+<div class="rx" data-plan-list>
+<div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
+<div class="rx-row">
+    <div><div class="rx-label" th:text="${provider ? 'Provider workspace' : 'Patient workspace'}"></div>
+        <h1 th:text="${provider ? 'Medication plans' : 'My medications'}"></h1></div>
+    <div class="rx-links" th:unless="${provider}">
+        <a th:href="@{/appointments}">Appointments</a>
+        <a th:href="@{/medications/archive}">Previous records</a>
+    </div>
+</div>
+<div th:unless="${provider}"><div th:replace="~{medicine/parts :: urgent}"></div></div>
+    <div th:unless="${provider}" th:attr="data-reminders=@{/medications/reminders}" aria-live="polite"></div>
+<div th:unless="${desk.permitted}" class="rx-panel">
+    <h2>Prescribing permission required</h2>
+    <p>Licence verification and prescribing permissions are separate. An administrator can grant access under
+        Administrator Dashboard → Prescribing permissions.</p>
+</div>
+<th:block th:if="${desk.permitted}">
+    <div class="rx-saved rx-row" role="status" th:if="${issued != null}" data-issued>
+        <div>
+            <strong th:text="|Plan #${issued.id} issued · ${issued.medicine}|"></strong>
+            <div th:text="|Saved to ${issued.patient.fullName}’s chart. The patient can see it now.|"></div>
+        </div>
+        <a class="rx-button" th:href="@{/provider/medications/{id}(id=${issued.id})}">View issued plan</a>
+    </div>
+    <p class="rx-warning" th:if="${issuedId != null and issued == null}">
+        The issue was recorded, but this chart is no longer available. Check access before taking any further action.
+    </p>
+    <th:block th:if="${provider}">
+        <div class="rx-panel rx-row" th:if="${desk.selectedPatient!=null}" th:with="p=${desk.selectedPatient}">
+            <div>
+                <div class="rx-label" th:text="|Patient · P-${p.id}|"></div>
+                <h2 th:text="${p.fullName}"></h2>
+                <a th:href="@{/provider/medications}">Show all patients</a>
+            </div>
+            <a class="rx-button" th:href="@{/provider/medications/new/{id}(id=${p.id})}">New medication plan</a>
+        </div>
+        <details class="rx-panel" th:if="${desk.selectedPatient==null}" th:open="${desk.cards.isEmpty() and desk.drafts.isEmpty()}">
+            <summary>Find a patient or create a plan</summary>
+            <p>Patients with active consent · <a th:href="@{/provider/patients}">Manage patient access</a></p>
+            <div class="rx-row rx-line" th:each="p : ${desk.patients}">
+                <strong th:text="|${p.fullName} · P-${p.id}|"></strong>
+                <div class="rx-links">
+                    <a th:href="@{/provider/medications(patient=${p.id})}">View plans</a>
+                    <a class="rx-button" th:href="@{/provider/medications/new/{id}(id=${p.id})}">Create plan</a>
+                </div>
+            </div>
+        </details>
+        <section class="rx-panel rx-drafts" th:if="${!desk.drafts.isEmpty()}">
+            <h2 th:text="|Private drafts (${desk.drafts.size()})|"></h2>
+            <p>Only you can see these drafts. Review and issue a plan to share it with the patient.</p>
+            <div class="rx-row rx-line" th:each="d : ${desk.drafts}" data-draft>
+                <div>
+                    <div class="rx-label" th:text="|${d.patient.fullName} · P-${d.patient.id} · Draft #${d.id}|"></div>
+                    <strong th:text="${#strings.isEmpty(d.fields['medicine']) ? 'Untitled medication' : d.fields['medicine']}"></strong>
+                </div>
+                <div class="rx-links">
+                    <a th:href="@{/provider/medications/new/{id}(id=${d.patient.id},draft=${d.id})}">Edit draft</a>
+                    <a class="rx-button" th:href="@{/provider/medications/new/{id}/review(id=${d.patient.id},draft=${d.id})}">Review and issue</a>
+                </div>
+            </div>
+        </section>
+    </th:block>
+    <div class="rx-row rx-list-head">
+        <h2 th:text="|Issued plans (${desk.cards.size()})|"></h2>
+        <a th:if="${provider}" th:href="${patientId==null} ? @{/provider/medications} : @{/provider/medications(patient=${patientId})}">Refresh plans</a>
+        <a th:unless="${provider}" th:href="@{/medications}">Refresh plans</a>
+    </div>
+    <nav th:if="${!desk.cards.isEmpty()}" class="rx-filters" aria-label="Filter plans">
+        <th:block th:each="opt : ${filters}">
+            <a th:if="${provider}" th:href="${patientId==null} ? @{/provider/medications(view=${opt.key})} : @{/provider/medications(patient=${patientId},view=${opt.key})}"
+               th:attr="aria-current=${view==opt.key?'page':null}" th:text="${opt.value}"></a>
+            <a th:unless="${provider}" th:href="@{/medications(view=${opt.key})}"
+               th:attr="aria-current=${view==opt.key?'page':null}" th:text="${opt.value}"></a>
+        </th:block>
+    </nav>
+    <section class="rx-panel" th:if="${visible.isEmpty()}" id="rx-empty">
+        <th:block th:if="${!desk.cards.isEmpty()}">
+            <h2>No plans match this filter</h2>
+            <p>Select All plans to see every available status.</p>
+        </th:block>
+        <th:block th:if="${desk.cards.isEmpty()}">
+            <th:block th:if="${provider}">
+                <h2 th:text="${desk.hasIssuance ? 'Previous plans are outside your current access' : 'No issued plans here'}"></h2>
+                <p th:if="${desk.hasIssuance}">This account has an issue record. Check patient consent and reviewer assignment before creating another plan.</p>
+                <p th:unless="${desk.hasIssuance or !desk.drafts.isEmpty()}">
+                    No issue confirmation or available draft was found for this selection. If you previously issued a plan, confirm the account and database before creating another.
+                </p>
+                <p th:unless="${desk.drafts.isEmpty()}">Your saved work is listed under Private drafts above.</p>
+                <a th:href="@{/provider/patients}">Check patient access</a>
+            </th:block>
+            <th:block th:unless="${provider}">
+                <h2>No plans have been issued yet</h2>
+                <p>Plans appear here when your provider issues them. <a th:href="@{/patient/consents}">Review provider access</a>
+                    or open Previous records for older entries.</p>
+            </th:block>
+        </th:block>
+    </section>
+    <article class="rx-panel" th:each="x : ${visible}" th:with="c=${x.course},v=${x.version}" th:attr="data-plan=${x.phase}">
+        <div class="rx-row">
+            <div class="rx-label" th:text="${provider ? c.patient.fullName+' · P-'+c.patient.id : c.prescriber.fullName}"></div>
+            <div class="rx-links">
+                <span class="rx-badge" th:text="${x.phase}"></span>
+                <span class="rx-badge alert" th:if="${x.unread>0}" th:text="|${x.unread} unread|"></span>
+            </div>
+        </div>
+        <h2 th:text="${c.medicine}"></h2>
+        <p th:if="${x.phase=='SCHEDULED'}" th:text="|Starts ${@rx.show(v.effectiveAt,c.zone)}|"></p>
+        <p th:text="|${v.dose} · ${v.route} · ${c.zone}|"></p>
+        <p th:if="${v.timing!=null and !x.closed}" th:text="${v.timing.description}"></p>
+        <p th:if="${x.queued!=null}" th:text="|Change scheduled for ${@rx.show(x.queued.effectiveAt,c.zone)}|"></p>
+        <p class="rx-warning" th:if="${c.stopReported}">Patient reported stopping. Routine reminders are off.</p>
+        <p class="rx-warning" th:if="${!x.connected}">No active primary reviewer. Contact the clinic directly and choose a reviewer.</p>
+        <p th:if="${x.flags>0}" class="rx-danger" th:text="|Priority follow-up · ${x.flags} open|"></p>
+        <p th:if="${x.pending!=null}" th:text="|Pending · ${x.pending.intent} · Review by ${@rx.show(x.pending.reviewBy,c.zone)}|"></p>
+        <p th:if="${x.overdue}"><strong>Review due.</strong> Contact the clinic directly if you need a response.</p>
+
+        <div class="rx-row rx-line">
+            <small th:text="|Order ${c.id} · Version ${v.number}|"></small>
+            <a th:if="${provider}" class="rx-button" th:href="@{/provider/medications/{id}(id=${c.id})}">Review chart</a>
+            <div class="rx-links" th:unless="${provider}">
+                <a th:href="@{/medications/{id}(id=${c.id})}">Open chart</a>
+                <a class="rx-button" th:href="@{/medications/{id}#schedule(id=${c.id})}">Record a dose</a>
+            </div>
+        </div>
+    </article>
+</th:block>
+</div>
+</main>
+</body>
+</html>

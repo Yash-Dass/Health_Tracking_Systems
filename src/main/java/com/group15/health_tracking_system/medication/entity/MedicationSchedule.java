@@ -5,9 +5,9 @@ import jakarta.persistence.*;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.ArrayList;
-import java.util.List;
 
+/** Original patient-entered data, retained only for historical display. */
+@org.hibernate.annotations.Immutable
 @Entity
 @Table(name = "medication_schedules")
 public class MedicationSchedule extends BaseEntity {
@@ -62,17 +62,6 @@ public class MedicationSchedule extends BaseEntity {
             nullable = false
     )
     private Medication medication;
-
-    /*
-     * Dose records created for this schedule.
-     */
-    @OneToMany(
-            mappedBy = "schedule",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
-    private List<DoseRecord> doseRecords =
-            new ArrayList<>();
 
     public MedicationSchedule() {
     }
@@ -139,23 +128,5 @@ public class MedicationSchedule extends BaseEntity {
             Medication medication) {
 
         this.medication = medication;
-    }
-
-    public List<DoseRecord> getDoseRecords() {
-        return doseRecords;
-    }
-
-    public void setDoseRecords(
-            List<DoseRecord> doseRecords) {
-
-        this.doseRecords = doseRecords;
-    }
-
-    public void addDoseRecord(
-            DoseRecord doseRecord) {
-
-        doseRecords.add(doseRecord);
-        doseRecord.setSchedule(this);
-        doseRecord.setMedication(this.medication);
     }
 }
