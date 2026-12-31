@@ -64,9 +64,16 @@
 .rx input[type=checkbox] { min-height: 0; margin: 0 7px 0 0; width: 18px; height: 18px; vertical-align: middle; accent-color: #075456; }
 .rx button, .rx a.rx-button { padding: 11px 17px; font-size: 14px; font-weight: 600; border-radius: 10px; color: white; background: #096768; }
 .rx button:hover, .rx a.rx-button:hover { background: #064849; color: white; }
-.rx button.rx-secondary, .rx .rx-filters button[aria-pressed=false] { background: white; color: #075456; border: 1px solid #aac9c8; }
-.rx button.rx-secondary:hover, .rx .rx-filters button[aria-pressed=false]:hover { background: var(--ht-teal-light); }
-.rx .rx-filters button { min-height: 38px; padding: 7px 14px; }
+.rx button.rx-secondary { background: white; color: #075456; border: 1px solid #aac9c8; }
+.rx button.rx-secondary:hover:hover { background: var(--ht-teal-light); }
+.rx .rx-list-head { margin-top: 24px; }
+.rx .rx-list-head h2 { margin: 0; }
+.rx .rx-filters a { padding: 8px 14px; border: 1px solid #aac9c8; border-radius: 10px; font-size: 14px; color: #075456; background: white; }
+.rx .rx-filters a:hover { background: var(--ht-teal-light); }
+.rx .rx-filters a[aria-current=page] { background: #096768; border-color: #096768; color: white; }
+.rx .rx-drafts { border-left: 4px solid #ab620b; }
+.rx .rx-saved.rx-row { display: flex; }
+.rx .rx-drafts .rx-label { margin-bottom: 5px; }
 @media (max-width: 650px) {
     .rx .rx-grid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .rx .rx-period label { width: 100%; }

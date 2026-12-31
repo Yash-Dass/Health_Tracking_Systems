@@ -6,8 +6,10 @@
 <main class="healthtrack-page-shell">
 <div class="rx">
 <div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
-<a th:href="@{/provider/medications}">← Medication reviews</a>
-<h1>New medication plan</h1>
+<a th:href="@{/provider/medications}">← Medication plans</a>
+<h1 th:text="${edit.draft==null ? 'New medication plan' : 'Edit private draft'}"></h1>
+<p class="rx-warning" th:if="${validation}" role="alert" th:text="|Draft saved. ${validation}|"></p>
+<p>Step 1 of 2 · Review saves a private draft. The patient sees it only after you issue it.</p>
 <p th:text="|${edit.patient.fullName} · P-${edit.patient.id}|"></p>
 <form class="rx-panel" th:action="@{/provider/medications/new/{id}(id=${edit.patient.id})}" method="post" th:with="f=${edit.fields}">
     <input th:replace="~{medicine/parts :: token}">
@@ -35,8 +37,8 @@
     </div>
     <label>Instructions for the patient<textarea name="instructions" maxlength="1000" required th:text="${f['instructions']}"></textarea></label>
     <div class="rx-links">
+        <button name="mode" value="preview">Save and review →</button>
         <button class="rx-secondary" formnovalidate name="mode" value="draft">Save private draft</button>
-        <button name="mode" value="preview">Review before issuing →</button>
     </div>
 </form>
 </div>

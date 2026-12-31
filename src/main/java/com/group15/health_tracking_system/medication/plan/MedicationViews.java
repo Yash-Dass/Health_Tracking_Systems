@@ -31,36 +31,55 @@ public class MedicationViews {
                     && ("ACTIVE".equals(phase) || "SCHEDULED".equals(phase));
         }
     }
-    public record Dashboard(List<Card> cards, boolean permitted, List<User> patients, List<RxDraft> drafts) {}
+    public record Dashboard(List<Card> cards, boolean permitted, List<User> patients,
+                            List<RxDraft> drafts, User selectedPatient, boolean hasIssuance) {}
     public record Chart(Card card, List<RxRevision> history, List<RxRequest> requests, List<RxConcern> events,
                         List<RxEntry> updates, List<User> choices, List<RxDose> logs, Schedule.Window window,
                         Schedule.Counts counts, LocalDate from, LocalDate to, LocalDate today) {}
     public record Archive(List<Medication> medicines, List<MedicationSchedule> schedules, List<DoseRecord> doses) {}
     public record Editor(User patient, RxDraft draft, Map<String,String> fields, List<RxOrder> prior) {}
 
-    public Dashboard dashboard(boolean provider) {
+    public Dashboard dashboard(boolean provider) { return dashboard(provider,null); }
+
+    public Dashboard dashboard(boolean provider, Long patientId) {
         User user = access.actor(provider ? Role.PROVIDER : Role.PATIENT,false);
         var now = db.now();
         List<RxOrder> orders;
         List<User> patients = List.of();
         List<RxDraft> drafts = List.of();
+        User selected = null;
+        boolean hasIssuance = false;
         if (provider) {
-            if (!access.permitted(user)) return new Dashboard(List.of(),false,List.of(),List.of());
+            if (!access.permitted(user)) return new Dashboard(List.of(),false,List.of(),List.of(),null,false);
+            if (patientId != null) selected = access.checkPatient(user,patientId);
             patients = db.list(User.class, """
                     select c.patient from Consent c where c.provider=?1 and c.status=?2
                     and c.patient.enabled=true and c.patient.role=?3 order by c.patient.lastName""",
                     user,ConsentStatus.ACTIVE,Role.PATIENT);
-            drafts = db.list(RxDraft.class, "from RxDraft where author=?1 and closed=false", user)
-                    .stream().filter(d -> access.canTreat(user,d.patient)).toList();
-            orders = db.list(RxOrder.class,"from RxOrder where prescriber=?1 or cover=?1 order by id desc",user)
-                    .stream().filter(c -> access.assigned(c,user,now)).toList();
+            drafts = db.list(RxDraft.class, """
+                    from RxDraft d where d.author=?1 and d.closed=false order by d.updatedAt desc,d.id desc""",user)
+                    .stream().filter(d -> patientId == null || d.patient.getId().equals(patientId))
+                    .filter(d -> access.canTreat(user,d.patient)).toList();
+            // Read the committed orders on every dashboard visit, independently of tracking and dose history.
+            orders = db.list(RxOrder.class, """
+                    select c from RxOrder c where c.prescriber.id=?1 or c.cover.id=?1 order by c.id desc""",user.getId())
+                    .stream().filter(c -> patientId == null || c.patient.getId().equals(patientId))
+                    .filter(c -> access.assigned(c,user,now)).toList();
+            // A generic hint about the actor's own activity. Never expose an inaccessible chart.
+            if (orders.isEmpty()) {
+                hasIssuance = patientId == null
+                        ? db.one(Long.class,"select count(e) from RxEntry e where e.actor=?1 and e.operation='ISSUED'",user)>0
+                        : db.one(Long.class,"""
+                                select count(e) from RxEntry e where e.actor=?1 and e.operation='ISSUED'
+                                and e.course.patient.id=?2""",user,patientId)>0;
+            }
         } else {
             orders = db.list(RxOrder.class,"from RxOrder where patient=?1 order by id desc",user);
         }
         var cards = orders.stream().map(c -> card(c,db.versions(c),now,provider))
                 .sorted(Comparator.comparingInt(x -> x.flags > 0 ? 0 : x.overdue ? 1 :
                         x.pending != null ? 2 : x.isClosed() ? 4 : 3)).toList();
-        return new Dashboard(cards,true,patients,drafts);
+        return new Dashboard(cards,true,patients,drafts,selected,hasIssuance);
     }
 
     private Card card(RxOrder c, List<RxRevision> history, Instant now, boolean provider) {

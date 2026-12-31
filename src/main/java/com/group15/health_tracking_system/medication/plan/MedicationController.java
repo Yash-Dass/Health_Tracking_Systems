@@ -28,7 +28,9 @@ public class MedicationController {
     }
 
     @GetMapping({"/medication-dashboard","/medications"})
-    public String patient(Model model) { return dashboard(model,false); }
+    public String patient(@RequestParam(defaultValue="all") String view, Model model) {
+        return dashboard(model,false,null,view);
+    }
 
     @GetMapping({"/schedules","/dose-records","/adherence"})
     public String oldLinks() { return "redirect:/medications"; }
@@ -44,11 +46,40 @@ public class MedicationController {
     }
 
     @GetMapping("/provider/medications")
-    public String provider(Model model) { return dashboard(model,true); }
+    public String provider(@RequestParam(required=false) Long patient,
+                           @RequestParam(defaultValue="all") String view, Model model) {
+        return dashboard(model,true,patient,view);
+    }
 
-    private String dashboard(Model model, boolean provider) {
+    // These links always re-query the database, including when All plans is already selected.
+    private String dashboard(Model model, boolean provider, Long patient, String view) {
+        var desk = views.dashboard(provider,patient);
+        var filters = new LinkedHashMap<String,String>();
+        filters.put("all","All plans");
+        filters.put("active","Active");
+        filters.put("scheduled","Scheduled");
+        filters.put("held","On hold");
+        filters.put("review","Requests & follow-up");
+        if (!provider) filters.put("unread","Unread");
+        filters.put("closed","History");
+        String selected = filters.containsKey(view) ? view : "all";
+        var visible = desk.cards().stream().filter(c -> switch (selected) {
+            case "all" -> true;
+            case "review" -> c.pending()!=null || c.flags()>0;
+            case "unread" -> c.unread()>0;
+            case "closed" -> c.isClosed();
+            default -> selected.equalsIgnoreCase(c.phase());
+        }).toList();
         model.addAttribute("provider",provider);
-        model.addAttribute("desk",views.dashboard(provider));
+        model.addAttribute("desk",desk);
+        model.addAttribute("filters",filters);
+        model.addAttribute("view",selected);
+        model.addAttribute("visible",visible);
+        model.addAttribute("patientId",patient);
+        if (model.getAttribute("issuedId") instanceof Long id) {
+            desk.cards().stream().filter(c -> c.course().getId().equals(id)).findFirst()
+                    .ifPresent(c -> model.addAttribute("issued",c.course()));
+        }
         return "medicine/dashboard";
     }
 
@@ -101,26 +132,40 @@ public class MedicationController {
     }
 
     @PostMapping("/provider/medications/new/{patient}")
-    public String prepare(@PathVariable long patient,@RequestParam Map<String,String> fields,
-                          Model model, RedirectAttributes flash) {
+    public String prepare(@PathVariable long patient, @RequestParam Map<String,String> fields,
+                          RedirectAttributes flash) {
+        // Persist before preview. Leaving the page now keeps a resumable private draft.
+        long id = providers.saveDraft(patient,fields);
+        String path = "redirect:/provider/medications/new/" + patient;
         if ("draft".equals(fields.get("mode"))) {
-            long id = providers.saveDraft(patient,fields);
-            flash.addFlashAttribute("saved","Draft saved. It is visible only to you.");
-            return "redirect:/provider/medications/new/"+patient+"?draft="+id;
+            flash.addFlashAttribute("saved","Private draft saved. The patient cannot see it until you issue it.");
+            return path+"?draft="+id;
         }
-        var in = new PlanInput(fields);
-        var hidden = new TreeMap<>(in.draft());
-        hidden.put("token",in.token());
-        hidden.put("draft",in.text("draft",20));
-        hidden.put("draftVersion",in.text("draftVersion",20));
-        model.addAttribute("fields",hidden);
-        model.addAttribute("review",providers.preview(patient,fields));
-        return "medicine/preview";
+        return path+"/review?draft="+id;
+    }
+
+    @GetMapping("/provider/medications/new/{patient}/review")
+    public String review(@PathVariable long patient, @RequestParam long draft, Model model) {
+        var edit = views.editor(patient,draft);
+        model.addAttribute("edit",edit);
+        try {
+            model.addAttribute("review",providers.preview(patient,edit.fields()));
+            return "medicine/preview";
+        } catch (PlanInput.Invalid invalid) {
+            model.addAttribute("validation",invalid.getMessage());
+            return "medicine/editor";
+        }
     }
 
     @PostMapping("/provider/medications/issue/{patient}")
-    public String issue(@PathVariable long patient,@RequestParam Map<String,String> fields) {
-        return "redirect:/provider/medications/"+providers.issue(patient,fields);
+    public String issue(@PathVariable long patient, @RequestParam Map<String,String> fields,
+                        RedirectAttributes flash) {
+        PlanInput.require(new PlanInput(fields).optional("draft") != null,
+                "This page predates the update. Check your issued plans and reopen your draft.");
+        // The service returns only after committing the order, revision, inbox entry and draft closure.
+        long id = providers.issue(patient,fields);
+        flash.addFlashAttribute("issuedId",id);
+        return "redirect:/provider/medications";
     }
 
     @PostMapping("/provider/medications/{id}")

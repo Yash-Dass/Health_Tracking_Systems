@@ -22,22 +22,12 @@ document.querySelectorAll("[data-decision]").forEach(form => {
     choice.addEventListener("change",update);
     update();
 });
-document.querySelectorAll("[data-filter]").forEach(button => {
-    button.addEventListener("click", () => {
-        const filter = button.dataset.filter;
-        let count = 0;
-        document.querySelectorAll("[data-filter]").forEach(b => b.setAttribute("aria-pressed",String(b === button)));
-        document.querySelectorAll("[data-plan]").forEach(card => {
-            const d = card.dataset;
-            card.hidden = !(filter === "all" || filter === d.plan.toLowerCase() ||
-                (filter === "review" && d.review === "true") ||
-                (filter === "unread" && d.unread === "true") ||
-                (filter === "closed" && ["ENDED","STOPPED"].includes(d.plan)));
-            if (!card.hidden) count++;
-        });
-        document.querySelector("#rx-empty").hidden = count > 0;
+// Refresh history restores without disturbing unsaved edits on other pages.
+if (document.querySelector("[data-plan-list]")) {
+    window.addEventListener("pageshow", event => {
+        if (event.persisted) window.location.reload();
     });
-});
+}
 document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => history.back()));
 
 // The chart itself never reloads while the patient is typing.

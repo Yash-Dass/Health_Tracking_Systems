@@ -23,6 +23,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 
 @SpringBootTest
 @Transactional
@@ -248,7 +249,15 @@ class MedicationIntegrationTests {
         values.put("draft",""+draft);
         values.put("draftVersion",""+e.draft().lockVersion);
         values.put("overlap","yes");
+        // A browser cannot supply missing fields at signing time. Save the edited draft first.
+        assertThrows(PlanInput.Invalid.class,()->doctors.issue(patient.getId(),values));
+        assertEquals(draft,doctors.saveDraft(patient.getId(),values));
+        as(provider);
+        var revised = views.editor(patient.getId(),draft);
+        values.put("draftVersion",""+revised.draft().getLockVersion());
+        values.put("medicine","Tampered name");
         long second = doctors.issue(patient.getId(),values);
+        assertEquals("Test medicine",views.chart(second,true,null,null).card().course().medicine);
         assertEquals(second,doctors.issue(patient.getId(),values));
         assertTrue(views.dashboard(true).drafts().isEmpty());
     }
@@ -284,7 +293,11 @@ class MedicationIntegrationTests {
                 .param("action","KEEP")).andExpect(status().isConflict());
         var req = post("/provider/medications/new/"+patient.getId()).with(login(provider)).with(csrf());
         newPlan().forEach(req::param);
-        mvc.perform(req).andExpect(status().isOk()).andExpect(content().string(containsString("Review plan")));
+        String reviewUrl = mvc.perform(req).andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        assertNotNull(reviewUrl);
+        mvc.perform(get(reviewUrl).with(login(provider))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Review plan")));
     }
 
     @Test void rendersRequestsEventsDoseFormsAndLegacyWithoutCrossPatientData() throws Exception {
@@ -306,7 +319,7 @@ class MedicationIntegrationTests {
         patients.submit(id,form("action","EVENT","event","SYMPTOMS","detail","<em>Example</em>"));
         mvc.perform(get("/medications/archive").with(login(patient))).andExpect(status().isOk())
                 .andExpect(content().string(containsString("Legacy example")))
-                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("Private example"))))
+                .andExpect(content().string(not(containsString("Private example"))))
                 .andExpect(content().string(containsString("Unlinked report")));
         String date = LocalDate.now(ZoneOffset.UTC).minusDays(1).toString();
         mvc.perform(get("/medications/"+id).param("from",date).with(login(patient))).andExpect(status().isOk())
@@ -384,5 +397,99 @@ class MedicationIntegrationTests {
         assertThrows(PlanInput.Invalid.class,()->doctors.decide(id,decision("HOLD",1,1)));
         assertEquals(1,db.versions(order()).size());
         assertEquals(1,db.openEvents(order()).size());
+    }
+
+    @Test void reviewKeepsPrivateDraftAndIssueRedirectsToVisibleOrder() throws Exception {
+        String base = "/provider/medications";
+        var postReview = post(base+"/new/"+patient.getId()).with(login(provider)).with(csrf());
+        var fields = newPlan();
+        fields.put("medicine","Scheduled example");
+        fields.put("from",LocalDate.now(ZoneOffset.UTC).plusDays(2)+"T08:00");
+        fields.forEach(postReview::param);
+        var url = mvc.perform(postReview).andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        assertNotNull(url);
+        mvc.perform(get(url).with(login(provider))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Private draft saved")));
+        mvc.perform(get(base).with(login(provider))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Private drafts (1)")))
+                .andExpect(content().string(containsString("Scheduled example")));
+        mvc.perform(get("/medications").with(login(patient))).andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Scheduled example"))));
+        as(provider);
+        var draft = views.dashboard(true).drafts().getFirst();
+        var input = form("draft",""+draft.getId(),"draftVersion",""+draft.getLockVersion());
+        var issue = post(base+"/issue/"+patient.getId()).with(login(provider)).with(csrf());
+        input.forEach(issue::param);
+        var result = mvc.perform(issue).andExpect(redirectedUrl(base)).andReturn();
+        var issued = (Long) result.getFlashMap().get("issuedId");
+        assertNotNull(issued);
+        assertNotEquals(id,issued.longValue());
+        mvc.perform(get(base).with(login(provider)).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("View issued plan")))
+                .andExpect(content().string(containsString("Plan #"+issued+" issued")))
+                .andExpect(content().string(containsString("Issued plans (2)")))
+                .andExpect(content().string(not(containsString("Private drafts"))));
+        mvc.perform(get(base).with(login(provider)).param("view","scheduled").param("patient",""+patient.getId()))
+                .andExpect(status().isOk()).andExpect(content().string(containsString("Scheduled example")))
+                .andExpect(content().string(not(containsString("Test medicine"))));
+        mvc.perform(get("/medications").with(login(patient))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Scheduled example")));
+        as(provider);
+        assertEquals(issued.longValue(),doctors.issue(patient.getId(),input));
+        assertEquals(2,views.dashboard(true).cards().size());
+    }
+
+    @Test void providerListDistinguishesNoOrdersFromEmptyFiltersAndChecksPatientAccess() throws Exception {
+        String base = "/provider/medications";
+        mvc.perform(get(base).with(login(cover))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("No issued plans here")))
+                .andExpect(content().string(not(containsString("No plans match"))))
+                .andExpect(content().string(not(containsString("Test medicine"))));
+        mvc.perform(get(base).with(login(provider)).param("view","held")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("No plans match this filter")))
+                .andExpect(content().string(not(containsString("No issued plans here"))));
+        mvc.perform(get(base).with(login(provider)).param("view","all")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Test medicine")));
+        mvc.perform(get(base).with(login(provider)).param("patient",""+other.getId()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test void outdatedReviewCannotIssueAnEditedOrClosedDraft() {
+        as(provider);
+        var fields = newPlan();
+        fields.put("medicine","Original draft");
+        long draft = doctors.saveDraft(patient.getId(),fields);
+        as(provider);
+        var original = views.editor(patient.getId(),draft).draft();
+        var oldForm = form("draft",""+draft,"draftVersion",""+original.getLockVersion());
+        fields.putAll(oldForm);
+        fields.put("medicine","Revised draft");
+        doctors.saveDraft(patient.getId(),fields);
+        as(provider);
+        assertThrows(PlanInput.Invalid.class,()->doctors.issue(patient.getId(),oldForm));
+        assertEquals(1,views.dashboard(true).cards().size());
+        var revised = views.editor(patient.getId(),draft).draft();
+        var newForm = form("draft",""+draft,"draftVersion",""+revised.getLockVersion());
+        doctors.issue(patient.getId(),newForm);
+        as(provider);
+        newForm.put("token",UUID.randomUUID().toString());
+        assertThrows(PlanInput.Invalid.class,()->doctors.issue(patient.getId(),newForm));
+        assertEquals(2,views.dashboard(true).cards().size());
+    }
+
+    @Test void revokedConsentShowsGenericAccessHintWithoutChartOrDraftDetails() throws Exception {
+        as(provider);
+        doctors.saveDraft(patient.getId(),Map.of("medicine","Confidential draft"));
+        as(patient);
+        consent.revokeConsent(patient.getId(),provider.getId());
+        as(provider);
+        mvc.perform(get("/provider/medications").with(login(provider))).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Previous plans are outside your current access")))
+                .andExpect(content().string(not(containsString("Confidential draft"))))
+                .andExpect(content().string(not(containsString("Test medicine"))))
+                .andExpect(content().string(not(containsString(patient.getFullName()))));
+        mvc.perform(get("/provider/medications").param("patient",""+patient.getId()).with(login(provider)))
+                .andExpect(status().isForbidden());
     }
 }

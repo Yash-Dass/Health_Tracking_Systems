@@ -33,6 +33,7 @@ public class ProviderPlans {
         }
         draft.fields.clear();
         draft.fields.putAll(in.draft());
+        db.em.flush();
         return draft.getId();
     }
 
@@ -125,12 +126,14 @@ public class ProviderPlans {
         var old = db.receipt(who,in,scope);
         if (old != null) return old.course.getId();
         var d = draft(in,who,patient);
-        var c = newCourse(in,who,patient);
+        // The form only identifies the reviewed draft. Reload its locked contents when signing.
+        var plan = d == null ? in : new PlanInput(d.getFields());
+        var c = newCourse(plan,who,patient);
         var now = db.now();
-        var v = first(in,c,now);
+        var v = first(plan,c,now);
         require(!overlap(c,v.effectiveAt) || "yes".equals(in.text("overlap",3)),
                 "Another course with this name overlaps. Review the plan again before signing.");
-        Long previous = in.optional("previous");
+        Long previous = plan.optional("previous");
         if (previous != null) {
             var prior = db.lock(RxOrder.class,previous);
             allow(prior != null && prior.patient.getId().equals(patientId) && access.assigned(prior,who,now));

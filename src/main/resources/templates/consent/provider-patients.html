@@ -744,6 +744,10 @@
                                     View health records
                                 </a>
                                 <a class="record-link"
+                                   data-th-href="@{/provider/medications(patient=${patient.id})}">
+                                    Medication plans
+                                </a>
+                                <a class="record-link"
                                    data-th-href="@{/provider/patients/{patientId}/analytics(patientId=${patient.id})}">
                                     View analytics
                                 </a>
@@ -857,6 +861,10 @@
                                 <a class="record-link"
                                    data-th-href="@{/provider/patients/{patientId}/health-records(patientId=${patient.id})}">
                                     View records
+                                </a>
+                                <a class="record-link"
+                                   data-th-href="@{/provider/medications(patient=${patient.id})}">
+                                    Medication plans
                                 </a>
                                 <a class="record-link"
                                    data-th-href="@{/provider/patients/{patientId}/analytics(patientId=${patient.id})}">

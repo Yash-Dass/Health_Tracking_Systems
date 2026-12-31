@@ -6,26 +6,31 @@
 <main class="healthtrack-page-shell">
 <div class="rx">
 <div class="rx-saved" role="status" th:if="${saved}" th:text="${saved}"></div>
-<a th:href="@{/provider/medications}">← Medication reviews</a>
+<a th:href="@{/provider/medications}">← Medication plans</a>
 <h1>Review plan</h1>
+<div class="rx-warning" role="status"><strong>Step 2 of 2 · Private draft saved.</strong>
+    This plan has not been issued. Select <strong>Issue plan and notify patient</strong> to finish.</div>
 <div class="rx-panel" th:with="c=${review.course},v=${review.version}">
     <div class="rx-label" th:text="|${c.patient.fullName} · P-${c.patient.id}|"></div>
     <h2 th:text="${c.medicine}"></h2>
     <div th:replace="~{medicine/parts :: version(${v},${c})}"></div>
-    <p th:if="${fields['from'].isEmpty()}">The exact effective time will be set when you issue this plan.</p>
+    <p th:if="${#strings.isEmpty(edit.fields['from'])}">The exact effective time will be set when you issue this plan.</p>
     <p th:if="${c.endAt!=null}" th:text="|Ends before ${@rx.show(c.endAt,c.zone)}|"></p>
     <h3>Next occurrences within four days</h3>
     <p th:if="${review.upcoming.isEmpty()}">No scheduled occurrences in this window.</p>
     <p th:each="s : ${review.upcoming}" th:text="${s.localTime}"></p>
     <p class="rx-warning" th:each="warning : ${review.exceptions}" th:text="${warning}"></p>
     <form th:action="@{/provider/medications/issue/{id}(id=${c.patient.id})}" method="post">
-        <input th:each="item : ${fields}" type="hidden" th:name="${item.key}" th:value="${item.value}">
+        <input th:replace="~{medicine/parts :: token}">
+        <input type="hidden" name="draft" th:value="${edit.draft.id}">
+        <input type="hidden" name="draftVersion" th:value="${edit.draft.lockVersion}">
         <label th:if="${review.overlap}" class="rx-warning"><input type="checkbox" name="overlap" value="yes" required>
             I reviewed an overlapping course with the same medication name.</label>
         <p>Check the patient's current medicines. The overlap check only compares exact names.</p>
         <div class="rx-links">
-            <button type="button" data-back class="rx-secondary">Edit details</button>
-            <button>Issue plan and notify patient</button>
+            <button type="submit">Issue plan and notify patient</button>
+            <a th:href="@{/provider/medications/new/{id}(id=${c.patient.id},draft=${edit.draft.id})}">Edit details</a>
+            <a th:href="@{/provider/medications}">Leave as draft</a>
         </div>
     </form>
 </div>
