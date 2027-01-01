@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: healthtrack
+    name: healthtrack-fiji
     runtime: docker
     plan: free
     region: singapore
