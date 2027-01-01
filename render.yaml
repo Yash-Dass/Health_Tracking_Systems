@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: healthtrack-yash-dass
+    name: healthtrack
     runtime: docker
     plan: free
     region: singapore
