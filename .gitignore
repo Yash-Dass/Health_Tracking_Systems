@@ -43,3 +43,37 @@ build/
 *.sql.gz
 *.sql.bak
 *.dump
+
+# Additional environment files
+.env.*
+!.env.example
+application-local.properties
+application-secrets.properties
+
+# Private credentials
+AccountPassword.txt
+*.pem
+*.key
+*.p12
+*.jks
+
+# Local database backups
+/backups/
+/database-backups/
+*.bak
+*.sqlite
+*.sqlite3
+
+# Additional sensitive files
+AccountPassword*.txt
+credentials.json
+*.pfx
+*.sql.zip
+*.sqlite-wal
+*.sqlite-shm
+
+# Additional local configuration
+application-local.yml
+application-local.yaml
+application-secrets.yml
+application-secrets.yaml
