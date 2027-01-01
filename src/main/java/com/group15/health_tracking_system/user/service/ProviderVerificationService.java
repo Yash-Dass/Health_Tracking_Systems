@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.core.io.Resource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,13 +35,16 @@ public class ProviderVerificationService {
     private final ProviderVerificationRepository repository;
 
     private final Path uploadDirectory;
+    private final boolean databaseStorage;
 
     public ProviderVerificationService(
             MedicationAccess medicationAccess,
             ProviderVerificationRepository repository,
+            @Value("${app.licence.database:false}") boolean databaseStorage,
             @Value("${app.licence.directory:uploads/provider-licenses}") String directory) {
         this.medicationAccess = medicationAccess;
         this.repository = repository;
+        this.databaseStorage = databaseStorage;
         this.uploadDirectory = Path.of(directory).toAbsolutePath().normalize();
     }
 
@@ -56,6 +60,28 @@ public class ProviderVerificationService {
         }
         ProviderVerification verification = repository.findByProvider_Id(provider.getId())
                 .orElseGet(ProviderVerification::new);
+        // Stay on the database for documents already stored there. A release
+        // with a fresh filesystem can still read and replace the full document.
+        if (databaseStorage || verification.hasStoredDocument()) {
+            try {
+                verification.storeDocument(upload.file().getBytes());
+            } catch (IOException failure) {
+                throw new IllegalStateException("The licence file could not be read.", failure);
+            }
+        } else {
+            storeOnDisk(verification, provider, upload);
+        }
+        verification.setProvider(provider);
+        verification.setOriginalFileName(upload.originalName());
+        verification.setFileType(upload.contentType());
+        verification.setStatus(VerificationStatus.PENDING);
+        verification.setAdminNote(null);
+        verification.setVerifiedAt(null);
+        medicationAccess.providerSuspended(provider);
+        return repository.save(verification);
+    }
+
+    private void storeOnDisk(ProviderVerification verification, User provider, LicenceUpload upload) {
         String previous = verification.getFilePath();
         Path file = uploadDirectory.resolve("provider_" + provider.getId() + "_" + UUID.randomUUID()
                 + upload.extension());
@@ -74,15 +100,7 @@ public class ProviderVerificationService {
         } catch (IOException failure) {
             throw new IllegalStateException("The licence file could not be saved.", failure);
         }
-        verification.setProvider(provider);
-        verification.setOriginalFileName(upload.originalName());
-        verification.setFileType(upload.contentType());
         verification.setFilePath(file.toString());
-        verification.setStatus(VerificationStatus.PENDING);
-        verification.setAdminNote(null);
-        verification.setVerifiedAt(null);
-        medicationAccess.providerSuspended(provider);
-        return repository.save(verification);
     }
 
     /*
@@ -132,6 +150,7 @@ public class ProviderVerificationService {
     /*
      * Load the uploaded licence file.
      */
+    @Transactional(readOnly = true)
     public Resource loadLicenceFile(
             Long verificationId) {
 
@@ -139,6 +158,12 @@ public class ProviderVerificationService {
                 getById(
                         verificationId);
 
+        if (verification.hasStoredDocument()) {
+            return new ByteArrayResource(verification.readDocument());
+        }
+        if (databaseStorage) {
+            throw new IllegalStateException("This document belongs to the previous local installation.");
+        }
         try {
 
             Path filePath =

@@ -25,6 +25,7 @@
 <main class="healthtrack-page-shell">
     <section class="signup-content">
         <h1>Create account</h1>
+        <p th:if="${@environment.getProperty('app.portfolio.demo', 'false') == 'true'}">Portfolio demo. Use fictional health details and sample files only.</p>
         <form th:action="@{/register}" th:object="${registrationRequest}" method="post"
               enctype="multipart/form-data" novalidate id="signup-form">
             <p class="field-error" role="alert" th:if="${problem}" th:text="${problem}"></p>

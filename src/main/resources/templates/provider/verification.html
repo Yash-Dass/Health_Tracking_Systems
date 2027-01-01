@@ -166,6 +166,7 @@
 <header>
 
     <h1>Provider verification</h1>
+    <p th:if="${@environment.getProperty('app.portfolio.demo', 'false') == 'true'}">Portfolio demo. Use fictional health details and sample files only.</p>
 
     <p>
         Keep your provider licence status up to date.

@@ -13,6 +13,7 @@
 <main class="healthtrack-page-shell">
     <section class="signup-content">
         <h1 th:text="${pending == null ? 'Create account' : 'Check your email'}"></h1>
+        <p th:if="${@environment.getProperty('app.portfolio.demo', 'false') == 'true'}">Portfolio demo. Use fictional health details and sample files only.</p>
         <p role="alert" class="field-error" th:if="${problem}" th:text="${problem}"></p>
         <p th:unless="${ready}">Email verification is currently unavailable. Please try again later or contact the administrator.</p>
         <form th:if="${ready and pending == null}" th:action="@{/register/email}" method="post" novalidate>

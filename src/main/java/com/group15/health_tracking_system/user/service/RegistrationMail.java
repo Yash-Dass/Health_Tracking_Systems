@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,7 @@ import org.springframework.stereotype.Service;
 /** Verify the address before collecting a password or a private licence. */
 @Service
 public class RegistrationMail {
-    private final JavaMailSender sender;
+    private final MailSender sender;
     private final String from;
     private final SignupChallenge challenge;
     private final boolean local;
@@ -21,10 +22,12 @@ public class RegistrationMail {
     private final Map<String, Window> limits = new HashMap<>();
 
     public RegistrationMail(ObjectProvider<JavaMailSender> senders, SignupChallenge challenge,
+                            ObjectProvider<BrevoRegistrationSender> https,
                             RegistrationRules rules, @Value("${app.registration.from:}") String from,
                             @Value("${server.address:}") String bind,
                             @Value("${app.registration.local:false}") boolean allowLocal) {
-        this.sender = senders.getIfAvailable();
+        var hosted = https.getIfAvailable();
+        this.sender = hosted == null ? senders.getIfAvailable() : hosted;
         this.from = from;
         this.challenge = challenge;
         this.rules = rules;
