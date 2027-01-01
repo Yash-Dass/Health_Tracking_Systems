@@ -77,3 +77,7 @@ application-local.yml
 application-local.yaml
 application-secrets.yml
 application-secrets.yaml
+
+# Private HealthTrack configuration
+.healthtrack/
+local.properties
